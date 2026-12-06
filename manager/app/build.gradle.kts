@@ -33,6 +33,8 @@ val baseCFlags = listOf(
 )
 val baseCppFlags = baseCFlags + "-fno-rtti"
 
+val nyxAppId = (project.findProperty("nyxAppId") as String?) ?: "com.nyx.manager"
+
 android {
     namespace = "me.weishu.kernelsu"
     val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
@@ -90,7 +92,7 @@ android {
         targetSdk = androidTargetSdkVersion
         versionCode = managerVersionCode
         versionName = managerVersionName
-        applicationId = "com.nyx.manager"
+        applicationId = nyxAppId
 
         buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
 

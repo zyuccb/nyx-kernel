@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import me.weishu.kernelsu.ui.screen.settings.NyxPolicyStore
 import me.weishu.kernelsu.ui.util.execKsud
 
 class NyxAutoHideService : Service() {
@@ -51,7 +52,8 @@ class NyxAutoHideService : Service() {
         }
         if (top == lastPkg) return
         lastPkg = top
-        val strict = BANK_APPS.any { top.startsWith(it) }
+        val denied = runCatching { NyxPolicyStore.denied(this) }.getOrDefault(emptySet())
+        val strict = denied.contains(top) || BANK_APPS.any { top.startsWith(it) }
         val keys = if (strict) STRICT_KEYS else NORMAL_KEYS
         runCatching { keys.forEach { (k, v) -> execKsud("susfs config set " + k + " " + v) } }
     }
