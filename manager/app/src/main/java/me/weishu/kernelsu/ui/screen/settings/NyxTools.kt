@@ -346,7 +346,9 @@ private fun listManagers(context: Context) {
         val sb = StringBuilder("Nyx 动态管理器\n")
         runCatching {
             val shell = getRootShell()
-            shell.newJob().add(getKsuDaemonPath() + " manager list").to(sb, null).exec()
+            val out = mutableListOf<String>()
+            shell.newJob().add(getKsuDaemonPath() + " manager list").to(out, null).exec()
+            sb.append(out.joinToString("\n"))
         }
         runCatching {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -589,7 +591,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             checked = persist,
             startAction = {
                 Icon(
-                    Icons.Rounded.VisibilityOff,
+                    Icons.Rounded.Visibility,
                     contentDescription = null,
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,
