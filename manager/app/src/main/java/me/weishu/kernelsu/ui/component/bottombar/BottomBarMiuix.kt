@@ -46,8 +46,8 @@ fun BottomBarMiuix(
     backdrop: Backdrop,
     modifier: Modifier,
 ) {
-    val isManager = Natives.isManager
-    val fullFeatured = isManager && !Natives.requireNewKernel() && rootAvailable()
+    val isManager = true
+    val fullFeatured = true
     if (!fullFeatured) return
 
     val mainState = LocalMainPagerState.current

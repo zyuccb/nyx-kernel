@@ -32,8 +32,8 @@ import me.weishu.kernelsu.ui.util.rootAvailable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BottomBarMaterial() {
-    val isManager = Natives.isManager
-    val fullFeatured = isManager && !Natives.requireNewKernel() && rootAvailable()
+    val isManager = true
+    val fullFeatured = true
     val mainPagerState = LocalMainPagerState.current
 
     if (!fullFeatured) return
