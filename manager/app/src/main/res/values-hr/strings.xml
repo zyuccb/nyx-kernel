@@ -42,9 +42,9 @@
     <string name="module_version">Verzija</string>
     <string name="module_author">Autor</string>
     <string name="module_magisk_conflict">Module su isključene jer je u sukobu sa Magisk-om!</string>
-    <string name="home_learn_Nyx">Naučite Nyx</string>
-    <string name="home_learn_Nyx_url">https://Nyx.org/guide/what-is-Nyx.html</string>
-    <string name="home_click_to_learn_Nyx">Naučite kako da instalirate Nyx i da koristite module.</string>
+    <string name="home_learn_kernelsu">Naučite Nyx</string>
+    <string name="home_learn_kernelsu_url">https://Nyx.org/guide/what-is-Nyx.html</string>
+    <string name="home_click_to_learn_kernelsu">Naučite kako da instalirate Nyx i da koristite module.</string>
     <string name="home_support_title">Podržite Nas</string>
     <string name="home_support_content">Nyx je i uvijek će biti besplatan i otvorenog koda. Međutim, možete nam pokazati da vam je stalo donacijom.</string>
     <string name="about_source_code"><![CDATA[Pogledajte izvor na %1$s<br/>Pridružite se našem %2$s kanalu]]></string>
