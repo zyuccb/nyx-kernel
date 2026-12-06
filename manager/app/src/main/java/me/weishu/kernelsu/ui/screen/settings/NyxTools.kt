@@ -431,7 +431,6 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                             .verticalScroll(androidx.compose.foundation.rememberScrollState())
                             .padding(12.dp)
                     ) {
-                    ) {
         ArrowPreference(
             title = "反检测体检",
             summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
