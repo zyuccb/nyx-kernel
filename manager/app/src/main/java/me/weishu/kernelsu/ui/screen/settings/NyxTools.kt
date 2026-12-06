@@ -78,6 +78,7 @@ private fun persistHiding(context: Context, enabled: Boolean) {
                     "cat > /data/adb/service.d/nyx-hide.sh <<"EOF"\n$boot\nEOF",
                     "chmod 755 /data/adb/service.d/nyx-hide.sh",
                     "chmod 644 /data/adb/ksu/susfs.conf",
+                    "$(getKsuDaemonPath()) susfs module install",
                 ).exec()
             } else {
                 shell.newJob().add(
