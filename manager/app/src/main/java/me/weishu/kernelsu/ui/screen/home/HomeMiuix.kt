@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.KernelVersion
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.ui.component.NyxVideoHero
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopupMiuix
@@ -109,9 +108,6 @@ fun HomePagerMiuix(
                 contentPadding = innerPadding,
                 overscrollEffect = null,
             ) {
-                item {
-                    NyxVideoHero(modifier = Modifier.padding(top = 12.dp))
-                }
                 item {
                     Column(
                         modifier = Modifier.padding(vertical = 12.dp),

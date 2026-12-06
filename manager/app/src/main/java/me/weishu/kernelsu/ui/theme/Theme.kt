@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import me.weishu.kernelsu.ui.component.NyxWallpaper
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 
@@ -103,12 +104,12 @@ fun KernelSUTheme(
     when (uiMode) {
         UiMode.Miuix -> MiuixKernelSUTheme(
             appSettings = currentAppSettings,
-            content = content
+            content = { NyxWallpaper { content() } }
         )
 
         UiMode.Material -> MaterialKernelSUTheme(
             appSettings = currentAppSettings,
-            content = content
+            content = { NyxWallpaper { content() } }
         )
     }
 }
