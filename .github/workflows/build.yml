@@ -14,13 +14,13 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: \"21\"
+          java-version: "21"
       - name: Android SDK 36
         run: |
-          yes | \$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          \$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\" >/dev/null
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null
       - name: Decode keystore
-        run: echo \"\${{ secrets.NYX_KEYSTORE_B64 }}\" | base64 -d > \"\$RUNNER_TEMP/nyx.jks\"
+        run: echo "${{ secrets.NYX_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/nyx.jks"
       - name: Build
         working-directory: manager
         run: |
@@ -28,10 +28,10 @@ jobs:
           ./gradlew :app:assembleDebug -x lint --no-daemon
       - name: Sign APK
         run: |
-          BT=\"\$ANDROID_HOME/build-tools/36.0.0\"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
           cd manager/app/build/outputs/apk/debug
-          \"\$BT/zipalign\" -f 4 app-debug.apk aligned.apk
-          \"\$BT/apksigner\" sign --ks \"\$RUNNER_TEMP/nyx.jks\" --ks-key-alias \"\${{ secrets.NYX_KEY_ALIAS }}\" --ks-pass \"pass:\${{ secrets.NYX_STORE_PASS }}\" --key-pass \"pass:\${{ secrets.NYX_KEY_PASS }}\" --out nyx-manager.apk aligned.apk
+          "$BT/zipalign" -f 4 app-debug.apk aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/nyx.jks" --ks-key-alias "${{ secrets.NYX_KEY_ALIAS }}" --ks-pass "pass:${{ secrets.NYX_STORE_PASS }}" --key-pass "pass:${{ secrets.NYX_KEY_PASS }}" --out nyx-manager.apk aligned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: nyx-manager
