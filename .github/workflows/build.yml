@@ -19,6 +19,11 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - name: Seed KPM tools
+        run: |
+          mkdir -p manager/app/build/generated/kpmTools/jniLibs/arm64-v8a manager/app/build/generated/kpmTools/assets/kpm
+          cp ci/kpm/libkptools.so manager/app/build/generated/kpmTools/jniLibs/arm64-v8a/
+          cp ci/kpm/kpimg manager/app/build/generated/kpmTools/assets/kpm/
       - name: Decode keystore
         run: echo "${{ secrets.NYX_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/nyx.jks"
       - name: Build
