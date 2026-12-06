@@ -19,11 +19,14 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.content.Context
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import me.weishu.kernelsu.ui.util.getRootShell
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.material.icons.rounded.WbSunny
@@ -207,6 +210,21 @@ private fun addSusPath(context: Context, path: String) {
     }
 }
 
+
+private fun setLauncherVisible(context: Context, visible: Boolean) {
+    val cn = ComponentName(context.packageName, context.packageName + ".NyxLauncher")
+    runCatching {
+        context.packageManager.setComponentEnabledSetting(
+            cn,
+            if (visible) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+        .edit().putBoolean("launcher_hidden", !visible).apply()
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -334,6 +352,21 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
             },
             onClick = { addSusPath(context, "/data/local/tmp") },
+        )
+        var launcherHidden by remember {
+            mutableStateOf(
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .getBoolean("launcher_hidden", false)
+            )
+        }
+        SwitchPreference(
+            title = "隐藏桌面图标",
+            summary = "图标消失，从下拉控制中心的 Nyx 磁贴打开",
+            checked = launcherHidden,
+            startAction = {
+                Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
         )
         var persist by remember {
             mutableStateOf(
