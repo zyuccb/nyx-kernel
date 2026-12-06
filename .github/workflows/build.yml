@@ -18,7 +18,7 @@ jobs:
       - name: Android SDK 36
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0" >/dev/null
       - name: Seed KPM tools
         run: |
           mkdir -p manager/app/build/generated/kpmTools/jniLibs/arm64-v8a manager/app/build/generated/kpmTools/assets/kpm
@@ -33,7 +33,7 @@ jobs:
           ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon
       - name: Sign APK
         run: |
-          BT="$ANDROID_HOME/build-tools/36.0.0"
+          BT="$ANDROID_HOME/build-tools/37.0.0"
           cd manager/app/build/outputs/apk/debug
           "$BT/zipalign" -f 4 app-debug.apk aligned.apk
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/nyx.jks" --ks-key-alias "${{ secrets.NYX_KEY_ALIAS }}" --ks-pass "pass:${{ secrets.NYX_STORE_PASS }}" --key-pass "pass:${{ secrets.NYX_KEY_PASS }}" --out nyx-manager.apk aligned.apk
