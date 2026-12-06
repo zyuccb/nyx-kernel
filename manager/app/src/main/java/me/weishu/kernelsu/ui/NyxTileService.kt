@@ -2,19 +2,9 @@ package me.weishu.kernelsu.ui
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.service.quicksettings.TileService
 
 class NyxTileService : TileService() {
-    override fun onStartListening() {
-        super.onStartListening()
-        tile?.apply {
-            label = "Nyx"
-            icon = Icon.createWithResource(this@NyxTileService, me.weishu.kernelsu.R.drawable.ic_launcher_foreground)
-            updateStatus()
-        }
-    }
-
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, MainActivity::class.java).apply {

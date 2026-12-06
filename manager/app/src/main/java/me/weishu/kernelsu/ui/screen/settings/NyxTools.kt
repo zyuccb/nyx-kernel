@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.AutorenewOff
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -41,6 +42,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import me.weishu.kernelsu.ui.util.getRootShell
+import me.weishu.kernelsu.ui.util.getKsuDaemonPath
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.runtime.Composable
@@ -95,8 +97,8 @@ private fun persistHiding(context: Context, enabled: Boolean) {
                 }
                 shell.newJob().add(
                     "mkdir -p /data/adb/ksu /data/adb/service.d",
-                    "cat > /data/adb/ksu/susfs.conf <<"EOF"\n$conf\nEOF",
-                    "cat > /data/adb/service.d/nyx-hide.sh <<"EOF"\n$boot\nEOF",
+                    "cat > /data/adb/ksu/susfs.conf <<EOF\n$conf\nEOF",
+                    "cat > /data/adb/service.d/nyx-hide.sh <<EOF\n$boot\nEOF",
                     "chmod 755 /data/adb/service.d/nyx-hide.sh",
                     "chmod 644 /data/adb/ksu/susfs.conf",
                     "$(getKsuDaemonPath()) susfs module install",
