@@ -14,6 +14,13 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import android.content.Context
+import me.weishu.kernelsu.ui.util.getRootShell
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,6 +49,45 @@ private val gamePreset = listOf(
 private val dailyPreset = listOf(
     "enable_cleanup_residue" to "1",
 )
+
+
+private val hideConfig = listOf(
+    "enable_cleanup_residue" to "1",
+    "hide_sus_mounts_for_all_procs" to "1",
+    "enable_avc_log_spoofing" to "1",
+)
+
+private fun persistHiding(context: Context, enabled: Boolean) {
+    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+        .edit().putBoolean("persist_hiding", enabled).apply()
+    thread {
+        runCatching {
+            val shell = getRootShell()
+            if (enabled) {
+                val conf = hideConfig.joinToString("\n") { (k, v) -> "$k=$v" }
+                val boot = buildString {
+                    appendLine("#!/system/bin/sh")
+                    appendLine("# Nyx persistent hiding")
+                    hideConfig.forEach { (k, v) ->
+                        appendLine("$(getKsuDaemonPath()) susfs config set $k $v")
+                    }
+                }
+                shell.newJob().add(
+                    "mkdir -p /data/adb/ksu /data/adb/service.d",
+                    "cat > /data/adb/ksu/susfs.conf <<"EOF"\n$conf\nEOF",
+                    "cat > /data/adb/service.d/nyx-hide.sh <<"EOF"\n$boot\nEOF",
+                    "chmod 755 /data/adb/service.d/nyx-hide.sh",
+                    "chmod 644 /data/adb/ksu/susfs.conf",
+                ).exec()
+            } else {
+                shell.newJob().add(
+                    "rm -f /data/adb/service.d/nyx-hide.sh",
+                    "rm -f /data/adb/ksu/susfs.conf",
+                ).exec()
+            }
+        }
+    }
+}
 
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
@@ -77,6 +123,27 @@ private fun selfCheck(context: Context) {
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
+        var persist by remember {
+            mutableStateOf(
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .getBoolean("persist_hiding", false)
+            )
+        }
+        SwitchPreference(
+            title = "持久隐藏（开机生效）",
+            summary = "写入 /data/adb/ksu/susfs.conf 与开机脚本，重启后仍然隐藏",
+            checked = persist,
+            startAction = {
+                Icon(
+                    Icons.Rounded.VisibilityOff,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onCheckedChange = { persist = it; persistHiding(context, it) },
+        )
+
         ArrowPreference(
             title = "隐藏预设：银行",
             summary = "改内核版本号、清残留、隐藏挂载与 AVC 日志",
