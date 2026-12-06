@@ -399,7 +399,6 @@ fun SettingPagerMiuix(
                     }
 
                     NyxPresetCard()
-                me.weishu.kernelsu.ui.screen.settings.NyxThanksCard()
                     Card(
                         modifier = Modifier
                             .padding(vertical = 12.dp)

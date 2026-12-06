@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.ElectricalServices
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fence
 import androidx.compose.material.icons.filled.FolderDelete
 import androidx.compose.material.icons.filled.Palette
@@ -163,21 +162,6 @@ fun SettingPagerMaterial(
                         headlineContent = { Text("隐藏与反检测") },
                         supportingContent = { Text("体检 / 一键隐身 / 指纹 / 路径 / 动态管理器") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
-                        trailingContent = {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                        }
-                    )
-                }
-            )
-
-            SegmentedColumn(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                content = listOf {
-                    SegmentedListItem(
-                        onClick = { navigator.push(Route.NyxThanks) },
-                        headlineContent = { Text("感谢名单") },
-                        supportingContent = { Text("看看是谁一起把这东西做出来的") },
-                        leadingContent = { Icon(Icons.Filled.Favorite, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                         }

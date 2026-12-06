@@ -1,13 +1,5 @@
 package me.weishu.kernelsu.ui.screen.settings
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import me.weishu.kernelsu.R
-
 import android.app.AppOpsManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -406,87 +398,5 @@ fun NyxReportScreen(title: String, content: String) {
                 Text(content)
             }
         }
-    }
-}
-
-
-@Composable
-fun NyxThanksScreen() {
-    val navigator = LocalNavigator.current
-    NyxMiuixScope {
-        Scaffold(
-            topBar = {
-                SmallTopAppBar(
-                    title = "感谢名单",
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            Card(
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .padding(12.dp)
-                    .fillMaxSize()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(12.dp)
-                ) {
-                    androidx.compose.foundation.layout.Row(
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(id = R.drawable.nyx_thanks_avatar),
-                            contentDescription = null,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                        )
-                        androidx.compose.foundation.layout.Column(
-                            modifier = Modifier.padding(start = 12.dp)
-                        ) {
-                            Text("五月")
-                            Text("图标与测试支持")
-                        }
-                    }
-                    Text("内核：SukiSU-Nova / SUSFS 上游")
-                    Text("管理器：KernelSU 上游 UI")
-                    Text("构建：Nyx CI")
-                }
-            }
-        }
-    }
-}
-
-
-@Composable
-fun NyxThanksCard() {
-    val navigator = LocalNavigator.current
-    Card(modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-        ArrowPreference(
-            title = "感谢名单",
-            summary = "看看是谁一起把这东西做出来的",
-            startAction = {
-                Icon(
-                    androidx.compose.material.icons.Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { navigator.push(Route.NyxThanks) },
-        )
     }
 }
