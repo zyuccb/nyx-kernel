@@ -334,7 +334,7 @@ private fun authorizeCurrentManager(context: Context) {
     }
 }
 
-private fun listManagers(context: Context) {
+private fun listManagers(context: Context, onReport: (String) -> Unit) {
     thread {
         val sb = StringBuilder("Nyx 动态管理器\n")
         runCatching {
@@ -343,13 +343,8 @@ private fun listManagers(context: Context) {
             shell.newJob().add(getKsuDaemonPath() + " manager list").to(out, null).exec()
             sb.append(out.joinToString("\n"))
         }
-        runCatching {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("nyx-managers", sb.toString()))
-        }
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, "已授权列表已复制", Toast.LENGTH_SHORT).show()
-        }
+        val report = sb.toString()
+        android.os.Handler(context.mainLooper).post { onReport(report) }
     }
 }
 
@@ -374,7 +369,7 @@ private fun applyPreset(context: Context, preset: List<Pair<String, String>>, la
     }
 }
 
-private fun selfCheck(context: Context) {
+private fun selfCheck(context: Context, onReport: (String) -> Unit) {
     val report = buildString {
         appendLine("Nyx 自检")
         appendLine("系统版本: " + Build.VERSION.RELEASE)
@@ -385,11 +380,8 @@ private fun selfCheck(context: Context) {
         appendLine("susfs 节点: " + if (File("/sys/kernel/susfs").exists()) "存在" else "缺失")
         appendLine("管理器包名: " + context.packageName)
     }
-    runCatching {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("nyx-selfcheck", report))
-    }
-    Toast.makeText(context, "自检结果已复制到剪贴板", Toast.LENGTH_SHORT).show()
+    val out = report
+    android.os.Handler(context.mainLooper).post { onReport(out) }
 }
 
 @Composable
@@ -603,7 +595,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             startAction = {
                 Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
             },
-            onClick = { listManagers(context) },
+            onClick = { listManagers(context) { report = it } },
         )
         var persist by remember {
             mutableStateOf(
@@ -689,7 +681,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                     tint = colorScheme.onBackground,
                 )
             },
-            onClick = { selfCheck(context) },
+            onClick = { selfCheck(context) { report = it } },
         )
                         ArrowPreference(
                             title = "关闭",
