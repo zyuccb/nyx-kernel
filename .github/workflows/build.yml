@@ -39,10 +39,15 @@ jobs:
           ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon
       - name: Sign APK
         run: |
-          BT="$ANDROID_HOME/build-tools/37.0.0"
+          set -x
+          BT=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -1)
+          echo "BT=$BT"
+          ls $BT | head -20
           cd manager/app/build/outputs/apk/debug
-          "$BT/zipalign" -f 4 app-debug.apk aligned.apk
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/nyx.jks" --ks-key-alias "${{ secrets.NYX_KEY_ALIAS }}" --ks-pass "pass:${{ secrets.NYX_STORE_PASS }}" --key-pass "pass:${{ secrets.NYX_KEY_PASS }}" --out nyx-manager.apk aligned.apk
+          ls -l
+          $BT/zipalign -f 4 app-debug.apk aligned.apk
+          $BT/apksigner sign --ks "$RUNNER_TEMP/nyx.jks" --ks-key-alias "${{ secrets.NYX_KEY_ALIAS }}" --ks-pass "pass:${{ secrets.NYX_STORE_PASS }}" --key-pass "pass:${{ secrets.NYX_KEY_PASS }}" --out nyx-manager.apk aligned.apk
+          ls -l nyx-manager.apk
       - uses: actions/upload-artifact@v4
         with:
           name: nyx-manager
