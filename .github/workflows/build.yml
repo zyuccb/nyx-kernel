@@ -36,7 +36,12 @@ jobs:
         working-directory: manager
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon
+          ok=1
+          for i in 1 2 3; do
+            ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon && ok=0 && break
+            echo "attempt $i failed, retry"; sleep 15
+          done
+          exit $ok
       - name: Sign APK
         run: |
           set -x
