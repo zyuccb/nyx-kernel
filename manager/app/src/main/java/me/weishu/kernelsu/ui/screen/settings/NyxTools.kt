@@ -108,7 +108,7 @@ private fun persistHiding(context: Context, enabled: Boolean) {
 }
 
 
-private fun auditTrace(context: Context) {
+private fun auditTrace(context: Context, onReport: (String) -> Unit) {
     thread {
         var score = 100
         val sb = StringBuilder("Nyx 反检测体检\n")
@@ -125,13 +125,8 @@ private fun auditTrace(context: Context) {
         sb.appendLine("- SELinux：" + enforce)
         sb.appendLine("- 暴露评分：" + score.coerceAtLeast(0) + "/100")
         sb.appendLine(if (score >= 85) "结论：很干净" else if (score >= 60) "结论：有痕迹，建议一键隐身" else "结论：高风险，先开一键隐身")
-        runCatching {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("nyx-audit", sb.toString()))
-        }
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, "体检完成，评分已复制", Toast.LENGTH_SHORT).show()
-        }
+        val report = sb.toString()
+        android.os.Handler(context.mainLooper).post { onReport(report) }
     }
 }
 
@@ -235,7 +230,7 @@ private fun setLauncherVisible(context: Context, visible: Boolean) {
 }
 
 
-private fun auditModulePackage(context: Context, uri: Uri) {
+private fun auditModulePackage(context: Context, uri: Uri, onReport: (String) -> Unit) {
     thread {
         val sb = StringBuilder("Nyx 模块包体检\n")
         runCatching {
@@ -274,13 +269,8 @@ private fun auditModulePackage(context: Context, uri: Uri) {
                 }
             }
         }.onFailure { sb.appendLine("- 解析失败：" + it.message) }
-        runCatching {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("nyx-module", sb.toString()))
-        }
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, "体检完成，报告已复制", Toast.LENGTH_SHORT).show()
-        }
+        val report = sb.toString()
+        android.os.Handler(context.mainLooper).post { onReport(report) }
     }
 }
 
@@ -403,7 +393,24 @@ private fun selfCheck(context: Context) {
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
+        var report by remember { mutableStateOf<String?>(null) }
         var hideExpanded by remember { mutableStateOf(true) }
+
+        report?.let { text ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        text = text,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                    )
+                    androidx.compose.material3.TextButton(onClick = { report = null }) {
+                        androidx.compose.material3.Text("关闭")
+                    }
+                }
+            }
+        }
         ArrowPreference(
             title = "隐藏与反检测",
             summary = "体检 / 一键隐身 / 指纹 / 隐藏路径 / 自隐藏 / 自动切换 / 动态管理器 / 持久化",
@@ -429,7 +436,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                     tint = colorScheme.onBackground,
                 )
             },
-            onClick = { auditTrace(context) },
+            onClick = { auditTrace(context) { report = it } },
         )
         ArrowPreference(
             title = "一键隐身",
@@ -607,7 +614,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
 
         val modulePicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
-        ) { uri -> if (uri != null) auditModulePackage(context, uri) }
+        ) { uri -> if (uri != null) auditModulePackage(context, uri) { report = it } }
         ArrowPreference(
             title = "模块包体检",
             summary = "安装前检查 zip：脚本、文件数、module.prop",
