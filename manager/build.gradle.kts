@@ -6,7 +6,7 @@ plugins {
 
 val androidMinSdkVersion by extra(31)
 val androidTargetSdkVersion by extra(36)
-val androidCompileSdkVersion by extra(36)
+val androidCompileSdkVersion by extra(37)
 val androidCompileSdkVersionMinor by extra(0)
 val androidBuildToolsVersion by extra("36.0.0")
 val androidCompileNdkVersion: String by extra(libs.versions.ndk.get())
