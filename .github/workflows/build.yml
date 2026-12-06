@@ -30,7 +30,7 @@ jobs:
         working-directory: manager
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -x lint --no-daemon
+          ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon
       - name: Sign APK
         run: |
           BT="$ANDROID_HOME/build-tools/36.0.0"
