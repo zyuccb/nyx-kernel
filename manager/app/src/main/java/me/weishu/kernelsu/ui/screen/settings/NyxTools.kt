@@ -14,6 +14,9 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +93,80 @@ private fun persistHiding(context: Context, enabled: Boolean) {
     }
 }
 
+
+private fun auditTrace(context: Context) {
+    thread {
+        var score = 100
+        val sb = StringBuilder("Nyx 反检测体检\n")
+        val suPaths = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su")
+        val su = suPaths.filter { File(it).exists() }
+        if (su.isNotEmpty()) { score -= 25; sb.appendLine("- su 二进制：发现 " + su.joinToString()) } else sb.appendLine("- su 二进制：未发现")
+        val adb = listOf("/data/adb/ksu", "/data/adb/modules", "/data/adb/magisk").filter { File(it).exists() }
+        if (adb.isNotEmpty()) { score -= 20; sb.appendLine("- /data/adb 痕迹：" + adb.joinToString()) } else sb.appendLine("- /data/adb 痕迹：干净")
+        val mounts = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
+        val sus = listOf("magisk", "ksu", "susfs").filter { mounts.contains(it, true) }
+        if (sus.isNotEmpty()) { score -= 20; sb.appendLine("- 挂载表泄漏：" + sus.joinToString()) } else sb.appendLine("- 挂载表：干净")
+        if (Build.TAGS?.contains("test-keys") == true) { score -= 15; sb.appendLine("- 系统签名：test-keys") } else sb.appendLine("- 系统签名：正常")
+        val enforce = runCatching { File("/sys/fs/selinux/enforce").readText().trim() }.getOrDefault("?")
+        sb.appendLine("- SELinux：" + enforce)
+        sb.appendLine("- 暴露评分：" + score.coerceAtLeast(0) + "/100")
+        sb.appendLine(if (score >= 85) "结论：很干净" else if (score >= 60) "结论：有痕迹，建议一键隐身" else "结论：高风险，先开一键隐身")
+        runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("nyx-audit", sb.toString()))
+        }
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(context, "体检完成，评分已复制", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private fun oneClickHide(context: Context) {
+    thread {
+        val keys = listOf(
+            "enable_cleanup_residue" to "1",
+            "hide_sus_mounts_for_all_procs" to "1",
+            "enable_avc_log_spoofing" to "1",
+            "enable_hide_bl" to "1",
+        )
+        runCatching { keys.forEach { (k, v) -> execKsud("susfs config set " + k + " " + v) } }
+        runCatching { execKsud("susfs module install") }
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(context, "一键隐身已应用（需内核支持）", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private val randomUname = listOf(
+    "4.14.186-build_QY-12.18",
+    "4.14.186-perf-g1a2b3c4",
+    "4.14.186-android13-release",
+)
+
+private fun randomUnameRotation(context: Context, enabled: Boolean) {
+    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+        .edit().putBoolean("random_uname", enabled).apply()
+    thread {
+        runCatching {
+            val shell = getRootShell()
+            if (enabled) {
+                val list = randomUname.joinToString(" ")
+                val script = "#!/system/bin/sh\n" +
+                    "arr=(" + list + ")\n" +
+                    "v=${arr[(RANDOM % " + "${#arr[@]}".let { it } + ")]}\n" +
+                    "$(getKsuDaemonPath()) susfs config set uname_value $v\n"
+                shell.newJob().add(
+                    "mkdir -p /data/adb/service.d",
+                    "cat > /data/adb/service.d/nyx-random-uname.sh <<NYXEOF\n" + script + "NYXEOF",
+                    "chmod 755 /data/adb/service.d/nyx-random-uname.sh",
+                ).exec()
+            } else {
+                shell.newJob().add("rm -f /data/adb/service.d/nyx-random-uname.sh").exec()
+            }
+        }
+    }
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -124,6 +201,52 @@ private fun selfCheck(context: Context) {
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
+        ArrowPreference(
+            title = "反检测体检",
+            summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
+            startAction = {
+                Icon(
+                    Icons.Rounded.Security,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = { auditTrace(context) },
+        )
+        ArrowPreference(
+            title = "一键隐身",
+            summary = "清理残留 + 隐藏挂载 + AVC 伪装 + BL 隐藏，并装开机自启",
+            startAction = {
+                Icon(
+                    Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = { oneClickHide(context) },
+        )
+        var randUname by remember {
+            mutableStateOf(
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .getBoolean("random_uname", false)
+            )
+        }
+        SwitchPreference(
+            title = "随机指纹轮换",
+            summary = "每次开机随机挑一个内核 uname 伪装，防长期指纹关联",
+            checked = randUname,
+            startAction = {
+                Icon(
+                    Icons.Rounded.Shuffle,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onCheckedChange = { randUname = it; randomUnameRotation(context, it) },
+        )
         var persist by remember {
             mutableStateOf(
                 context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
