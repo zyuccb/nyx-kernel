@@ -43,6 +43,7 @@ fun BottomBarMaterial() {
         Triple(R.string.home, Icons.Filled.Home, Icons.Outlined.Home),
         Triple(R.string.superuser, Icons.Filled.Shield, Icons.Outlined.Shield),
         Triple(R.string.module, Icons.Filled.Extension, Icons.Outlined.Extension),
+        Triple(R.string.nyx_detect, Icons.Filled.Search, Icons.Outlined.Search),
         Triple(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings)
     )
 
@@ -52,15 +53,6 @@ fun BottomBarMaterial() {
         )
     ) {
         items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
-            if (index == 3) {
-                val navigator = me.weishu.kernelsu.ui.navigation3.LocalNavigator.current
-                NavigationBarItem(
-                    selected = false,
-                    onClick = { navigator.push(me.weishu.kernelsu.ui.navigation3.Route.NyxDetect) },
-                    icon = { Icon(Icons.Filled.Search, "环境检测") },
-                    label = { Text("检测", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
-            }
             val selected = mainPagerState.selectedPage == index
             NavigationBarItem(
                 selected = selected,

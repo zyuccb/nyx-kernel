@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +265,16 @@ private fun doDetect(ctx: Context): List<DetectResult> {
 
 @Composable
 fun NyxDetectScreen() {
+    NyxDetectBody(bottomPadding = 0.dp, showBack = true)
+}
+
+@Composable
+fun NyxDetectPager(bottomInnerPadding: Dp) {
+    NyxDetectBody(bottomPadding = bottomInnerPadding, showBack = false)
+}
+
+@Composable
+private fun NyxDetectBody(bottomPadding: Dp, showBack: Boolean) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     var results by remember { mutableStateOf<List<DetectResult>>(emptyList()) }
@@ -285,12 +296,14 @@ fun NyxDetectScreen() {
                 SmallTopAppBar(
                     title = "环境检测",
                     navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
+                        if (showBack) {
+                            IconButton(onClick = { navigator.pop() }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Back,
+                                    contentDescription = null,
+                                    tint = colorScheme.onBackground,
+                                )
+                            }
                         }
                     },
                 )
@@ -299,7 +312,8 @@ fun NyxDetectScreen() {
             Card(
                 modifier = Modifier
                     .padding(innerPadding)
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 12.dp, bottom = 12.dp + bottomPadding)
                     .fillMaxSize()
             ) {
                 Column(

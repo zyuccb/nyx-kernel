@@ -82,6 +82,7 @@ import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoDetailScreen
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoScreen
 import me.weishu.kernelsu.ui.screen.settings.NyxHideScreen
 import me.weishu.kernelsu.ui.screen.settings.NyxAppPolicyScreen
+import me.weishu.kernelsu.ui.screen.settings.NyxDetectPager
 import me.weishu.kernelsu.ui.screen.settings.NyxDetectScreen
 import me.weishu.kernelsu.ui.screen.settings.NyxReportScreen
 import me.weishu.kernelsu.ui.screen.settings.SettingPager
@@ -292,7 +293,8 @@ fun MainScreen(
                         0 -> if (isCurrentPage || contentReady) HomePager(navController, bottomInnerPadding, isCurrentPage)
                         1 -> if (isCurrentPage || contentReady) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
                         2 -> if (isCurrentPage || contentReady) ModulePager(bottomInnerPadding, isCurrentPage)
-                        3 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
+                        3 -> if (isCurrentPage || contentReady) NyxDetectPager(bottomInnerPadding)
+                        4 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
                     }
                 }
             }

@@ -12,8 +12,8 @@ val androidBuildToolsVersion by extra("36.0.0")
 val androidCompileNdkVersion: String by extra(libs.versions.ndk.get())
 val androidSourceCompatibility by extra(JavaVersion.VERSION_21)
 val androidTargetCompatibility by extra(JavaVersion.VERSION_21)
-val managerVersionCode by extra(10004)
-val managerVersionName by extra("v1.0.4-nyx")
+val managerVersionCode by extra(10005)
+val managerVersionName by extra("v1.0.5-nyx")
 
 fun getGitCommitCount(): Int {
     val process = Runtime.getRuntime().exec(arrayOf("git", "rev-list", "--count", "HEAD"))
