@@ -42,6 +42,14 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
+    data object NyxHide : Route
+
+    @Parcelize
+    @Serializable
+    data class NyxReport(val title: String, val content: String) : Route
+
+    @Parcelize
+    @Serializable
     data object Sulog : Route
 
     @Parcelize

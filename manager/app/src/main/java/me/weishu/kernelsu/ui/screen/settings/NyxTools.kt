@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.concurrent.thread
 import me.weishu.kernelsu.ui.NyxAutoHideService
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getKsuDaemonPath
 import me.weishu.kernelsu.ui.util.getRootShell
@@ -54,30 +56,30 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
-private val bankPreset = listOf(
+internal val bankPreset = listOf(
     "uname_value" to "4.14.186-build_QY-12.18",
     "enable_cleanup_residue" to "1",
     "hide_sus_mounts_for_all_procs" to "1",
     "enable_avc_log_spoofing" to "1",
 )
 
-private val gamePreset = listOf(
+internal val gamePreset = listOf(
     "enable_cleanup_residue" to "1",
     "hide_sus_mounts_for_all_procs" to "1",
 )
 
-private val dailyPreset = listOf(
+internal val dailyPreset = listOf(
     "enable_cleanup_residue" to "1",
 )
 
 
-private val hideConfig = listOf(
+internal val hideConfig = listOf(
     "enable_cleanup_residue" to "1",
     "hide_sus_mounts_for_all_procs" to "1",
     "enable_avc_log_spoofing" to "1",
 )
 
-private fun persistHiding(context: Context, enabled: Boolean) {
+internal fun persistHiding(context: Context, enabled: Boolean) {
     context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
         .edit().putBoolean("persist_hiding", enabled).apply()
     thread {
@@ -111,7 +113,7 @@ private fun persistHiding(context: Context, enabled: Boolean) {
 }
 
 
-private fun auditTrace(context: Context, onReport: (String) -> Unit) {
+internal fun auditTrace(context: Context, onReport: (String) -> Unit) {
     thread {
         var score = 100
         val sb = StringBuilder("Nyx 反检测体检\n")
@@ -133,7 +135,7 @@ private fun auditTrace(context: Context, onReport: (String) -> Unit) {
     }
 }
 
-private fun oneClickHide(context: Context) {
+internal fun oneClickHide(context: Context) {
     thread {
         val keys = listOf(
             "enable_cleanup_residue" to "1",
@@ -149,13 +151,13 @@ private fun oneClickHide(context: Context) {
     }
 }
 
-private val randomUname = listOf(
+internal val randomUname = listOf(
     "4.14.186-build_QY-12.18",
     "4.14.186-perf-g1a2b3c4",
     "4.14.186-android13-release",
 )
 
-private fun randomUnameRotation(context: Context, enabled: Boolean) {
+internal fun randomUnameRotation(context: Context, enabled: Boolean) {
     context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
         .edit().putBoolean("random_uname", enabled).apply()
     thread {
@@ -184,14 +186,14 @@ private fun randomUnameRotation(context: Context, enabled: Boolean) {
 }
 
 
-private val fingerprintLibrary = listOf(
+internal val fingerprintLibrary = listOf(
     "Pixel 7" to "6.1.68-android14-release",
     "Xiaomi 13" to "5.15.94-android13",
     "Galaxy S23" to "5.15.78-android13",
     "Redmi Note 10 Pro" to "4.14.186-build_QY-12.18",
 )
 
-private fun applyFingerprint(context: Context, uname: String, label: String) {
+internal fun applyFingerprint(context: Context, uname: String, label: String) {
     thread {
         val ok = runCatching { execKsud("susfs config set uname_value " + uname) }.getOrDefault(false)
         android.os.Handler(context.mainLooper).post {
@@ -204,7 +206,7 @@ private fun applyFingerprint(context: Context, uname: String, label: String) {
     }
 }
 
-private fun addSusPath(context: Context, path: String) {
+internal fun addSusPath(context: Context, path: String) {
     thread {
         val ok = runCatching { execKsud("susfs add_sus_path " + path) }.getOrDefault(false)
         android.os.Handler(context.mainLooper).post {
@@ -218,7 +220,7 @@ private fun addSusPath(context: Context, path: String) {
 }
 
 
-private fun setLauncherVisible(context: Context, visible: Boolean) {
+internal fun setLauncherVisible(context: Context, visible: Boolean) {
     val cn = ComponentName(context.packageName, context.packageName + ".NyxLauncher")
     runCatching {
         context.packageManager.setComponentEnabledSetting(
@@ -233,7 +235,7 @@ private fun setLauncherVisible(context: Context, visible: Boolean) {
 }
 
 
-private fun auditModulePackage(context: Context, uri: Uri, onReport: (String) -> Unit) {
+internal fun auditModulePackage(context: Context, uri: Uri, onReport: (String) -> Unit) {
     thread {
         val sb = StringBuilder("Nyx 模块包体检\n")
         runCatching {
@@ -278,7 +280,7 @@ private fun auditModulePackage(context: Context, uri: Uri, onReport: (String) ->
 }
 
 
-private fun usageAccessGranted(context: Context): Boolean {
+internal fun usageAccessGranted(context: Context): Boolean {
     return runCatching {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode = appOps.checkOpNoThrow(
@@ -290,7 +292,7 @@ private fun usageAccessGranted(context: Context): Boolean {
     }.getOrDefault(false)
 }
 
-private fun toggleAutoHide(context: Context, enabled: Boolean) {
+internal fun toggleAutoHide(context: Context, enabled: Boolean) {
     if (enabled && !usageAccessGranted(context)) {
         runCatching {
             context.startActivity(
@@ -313,7 +315,7 @@ private fun toggleAutoHide(context: Context, enabled: Boolean) {
 }
 
 
-private fun authorizeCurrentManager(context: Context) {
+internal fun authorizeCurrentManager(context: Context) {
     thread {
         runCatching {
             val pm = context.packageManager
@@ -334,7 +336,7 @@ private fun authorizeCurrentManager(context: Context) {
     }
 }
 
-private fun listManagers(context: Context, onReport: (String) -> Unit) {
+internal fun listManagers(context: Context, onReport: (String) -> Unit) {
     thread {
         val sb = StringBuilder("Nyx 动态管理器\n")
         runCatching {
@@ -348,7 +350,7 @@ private fun listManagers(context: Context, onReport: (String) -> Unit) {
     }
 }
 
-private fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
+internal fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
     thread {
         execKsud("manager set-enabled " + if (enabled) "true" else "false")
         android.os.Handler(context.mainLooper).post {
@@ -357,7 +359,7 @@ private fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
     }
 }
 
-private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
+internal fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
             preset.map { (k, v) -> execKsud("susfs config set " + k + " " + v) }.all { it }
@@ -369,7 +371,7 @@ private fun applyPreset(context: Context, preset: List<Pair<String, String>>, la
     }
 }
 
-private fun selfCheck(context: Context, onReport: (String) -> Unit) {
+internal fun selfCheck(context: Context, onReport: (String) -> Unit) {
     val report = buildString {
         appendLine("Nyx 自检")
         appendLine("系统版本: " + Build.VERSION.RELEASE)
@@ -387,6 +389,7 @@ private fun selfCheck(context: Context, onReport: (String) -> Unit) {
 @Composable
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
         var report by remember { mutableStateOf<String?>(null) }
         var hideExpanded by remember { mutableStateOf(false) }
@@ -417,280 +420,8 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                     tint = colorScheme.onBackground,
                 )
             },
-            onClick = { hideExpanded = !hideExpanded },
+            onClick = { navigator.push(Route.NyxHide) },
         )
-        if (hideExpanded) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { hideExpanded = false }) {
-                androidx.compose.material3.Surface(
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                ) {
-                    androidx.compose.foundation.layout.Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.88f)
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            .padding(12.dp)
-                    ) {
-        ArrowPreference(
-            title = "反检测体检",
-            summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
-            startAction = {
-                Icon(
-                    Icons.Rounded.Security,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { auditTrace(context) { report = it } },
-        )
-        ArrowPreference(
-            title = "一键隐身",
-            summary = "清理残留 + 隐藏挂载 + AVC 伪装 + BL 隐藏，并装开机自启",
-            startAction = {
-                Icon(
-                    Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { oneClickHide(context) },
-        )
-        var randUname by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("random_uname", false)
-            )
-        }
-        SwitchPreference(
-            title = "随机指纹轮换",
-            summary = "每次开机随机挑一个内核 uname 伪装，防长期指纹关联",
-            checked = randUname,
-            startAction = {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onCheckedChange = { randUname = it; randomUnameRotation(context, it) },
-        )
-        ArrowPreference(
-            title = "指纹库：POCO F5",
-            summary = "伪装成 5.15.94-android13",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { applyFingerprint(context, "5.15.94-android13", "POCO F5") },
-        )
-        ArrowPreference(
-            title = "指纹库：Galaxy S23",
-            summary = "伪装成 5.15.78-android13",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { applyFingerprint(context, "5.15.78-android13", "Galaxy S23") },
-        )
-        ArrowPreference(
-            title = "指纹库：Pixel 7",
-            summary = "伪装成 6.1.68-android14-release",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { applyFingerprint(context, "6.1.68-android14-release", "Pixel 7") },
-        )
-        ArrowPreference(
-            title = "隐藏路径：模块目录",
-            summary = "对检测隐藏 /data/adb/modules",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/adb/modules") },
-        )
-        ArrowPreference(
-            title = "隐藏路径：KSU 目录",
-            summary = "对检测隐藏 /data/adb/ksu",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/adb/ksu") },
-        )
-        ArrowPreference(
-            title = "隐藏路径：临时目录",
-            summary = "对检测隐藏 /data/local/tmp",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/local/tmp") },
-        )
-        var launcherHidden by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("launcher_hidden", false)
-            )
-        }
-        SwitchPreference(
-            title = "隐藏桌面图标",
-            summary = "图标消失，从下拉控制中心的 Nyx 磁贴打开",
-            checked = launcherHidden,
-            startAction = {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
-        )
-        var autoHide by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("auto_hide", false)
-            )
-        }
-        SwitchPreference(
-            title = "按应用自动切换",
-            summary = "打开银行/支付类应用时自动切严格隐藏，退出恢复",
-            checked = autoHide,
-            startAction = {
-                Icon(Icons.Rounded.Autorenew, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { on ->
-                autoHide = on
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .edit().putBoolean("auto_hide", on).apply()
-                toggleAutoHide(context, on)
-            },
-        )
-        var dynMgr by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("dynamic_manager", false)
-            )
-        }
-        SwitchPreference(
-            title = "动态管理器",
-            summary = "不再把管理器签名写死在内核，开机后由 ksud 动态授权",
-            checked = dynMgr,
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { on ->
-                dynMgr = on
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .edit().putBoolean("dynamic_manager", on).apply()
-                setDynamicManagerEnabled(context, on)
-            },
-        )
-        ArrowPreference(
-            title = "授权当前管理器",
-            summary = "读取本机签名（大小 + SHA-256）写入内核授权表",
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { authorizeCurrentManager(context) },
-        )
-        ArrowPreference(
-            title = "查看已授权管理器",
-            summary = "列出动态管理器列表并复制",
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { listManagers(context) { report = it } },
-        )
-        var persist by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("persist_hiding", false)
-            )
-        }
-        SwitchPreference(
-            title = "持久隐藏（开机生效）",
-            summary = "写入 /data/adb/ksu/susfs.conf 与开机脚本，重启后仍然隐藏",
-            checked = persist,
-            startAction = {
-                Icon(
-                    Icons.Rounded.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onCheckedChange = { persist = it; persistHiding(context, it) },
-        )
-
-        val modulePicker = rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocument()
-        ) { uri -> if (uri != null) auditModulePackage(context, uri) { report = it } }
-        ArrowPreference(
-            title = "模块包体检",
-            summary = "安装前检查 zip：脚本、文件数、module.prop",
-            startAction = {
-                Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
-        )
-
-        ArrowPreference(
-            title = "隐藏预设：银行",
-            summary = "改内核版本号、清残留、隐藏挂载与 AVC 日志",
-            startAction = {
-                Icon(
-                    Icons.Rounded.AccountBalance,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, bankPreset, "银行模式") },
-        )
-        ArrowPreference(
-            title = "隐藏预设：游戏",
-            summary = "只做必要隐藏，尽量不影响性能",
-            startAction = {
-                Icon(
-                    Icons.Rounded.SportsEsports,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, gamePreset, "游戏模式") },
-        )
-        ArrowPreference(
-            title = "隐藏预设：日常",
-            summary = "基础清理，最稳",
-            startAction = {
-                Icon(
-                    Icons.Rounded.WbSunny,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, dailyPreset, "日常模式") },
-        )
-        ArrowPreference(
-            title = "运行自检",
-            summary = "检查内核、SELinux、ksud 与 susfs 节点，结果复制到剪贴板",
-            startAction = {
-                Icon(
-                    Icons.Rounded.HealthAndSafety,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { selfCheck(context) { report = it } },
-        )
-                        ArrowPreference(
-                            title = "关闭",
-                            summary = "收起隐藏与反检测",
-                            onClick = { hideExpanded = false },
-                        )
-                    }
-                }
-            }
-        }
-
         ArrowPreference(
             title = "更新通道：Nyx",
             summary = "github.com/zyuccb/nyx-kernel",
