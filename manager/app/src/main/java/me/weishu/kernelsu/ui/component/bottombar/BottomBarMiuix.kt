@@ -1,5 +1,9 @@
 package me.weishu.kernelsu.ui.component.bottombar
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.ui.Alignment
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,6 +58,7 @@ fun BottomBarMiuix(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
 
+    val navigator = me.weishu.kernelsu.ui.navigation3.LocalNavigator.current
     val items = BottomBarDestination.entries.map { destination ->
         NavigationItem(
             label = stringResource(destination.label),
@@ -67,6 +72,7 @@ fun BottomBarMiuix(
                 color = if (blurBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
                 content = {
                     items.forEachIndexed { index, item ->
+                        if (index == 3) DetectMiuixItem(Modifier.weight(1f))
                         NavigationBarItem(
                             modifier = Modifier.weight(1f),
                             icon = item.icon,
@@ -96,6 +102,9 @@ fun BottomBarMiuix(
             isBlurEnabled = enableFloatingBottomBarBlur,
         ) {
             items.forEachIndexed { index, item ->
+                if (index == 3) {
+                    DetectMiuixItem(Modifier.defaultMinSize(minWidth = 76.dp))
+                }
                 FloatingBottomBarItem(
                     onClick = {
                         mainState.animateToPage(index)
@@ -130,4 +139,30 @@ enum class BottomBarDestination(
     SuperUser(R.string.superuser, Icons.Rounded.Security),
     Module(R.string.module, Icons.Rounded.Extension),
     Setting(R.string.settings, Icons.Rounded.Settings)
+}
+
+@Composable
+private fun DetectMiuixItem(modifier: Modifier = Modifier) {
+    val navigator = me.weishu.kernelsu.ui.navigation3.LocalNavigator.current
+    Column(
+        modifier = modifier
+            .clickable { navigator.push(me.weishu.kernelsu.ui.navigation3.Route.NyxDetect) }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.HealthAndSafety,
+            contentDescription = "环境检测",
+            tint = MiuixTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = "检测",
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }

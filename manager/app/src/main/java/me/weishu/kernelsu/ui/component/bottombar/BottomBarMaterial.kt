@@ -51,6 +51,9 @@ fun BottomBarMaterial() {
         )
     ) {
         items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
+            if (index == 3) {
+                DetectBarItem()
+            }
             val selected = mainPagerState.selectedPage == index
             NavigationBarItem(
                 selected = selected,
@@ -75,4 +78,15 @@ fun BottomBarMaterial() {
             )
         }
     }
+}
+
+@Composable
+private fun DetectBarItem() {
+    val navigator = me.weishu.kernelsu.ui.navigation3.LocalNavigator.current
+    NavigationBarItem(
+        selected = false,
+        onClick = { navigator.push(me.weishu.kernelsu.ui.navigation3.Route.NyxDetect) },
+        icon = { Icon(Icons.Filled.Search, "环境检测") },
+        label = { Text("检测", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    )
 }
