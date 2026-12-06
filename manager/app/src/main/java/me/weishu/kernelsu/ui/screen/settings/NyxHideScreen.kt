@@ -14,15 +14,17 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
@@ -44,60 +46,72 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.concurrent.thread
+import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.NyxAutoHideService
+import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
+import me.weishu.kernelsu.ui.theme.MiuixKernelSUTheme
+import me.weishu.kernelsu.ui.theme.ThemeController
 import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getKsuDaemonPath
 import me.weishu.kernelsu.ui.util.getRootShell
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.UiMode
-import me.weishu.kernelsu.ui.navigation3.LocalNavigator
-import me.weishu.kernelsu.ui.navigation3.Route
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+
+@Composable
+private fun NyxMiuixScope(content: @Composable () -> Unit) {
+    if (LocalUiMode.current == UiMode.Miuix) {
+        content()
+    } else {
+        MiuixKernelSUTheme(
+            appSettings = ThemeController.getAppSettings(LocalContext.current),
+            content = content,
+        )
+    }
+}
 
 @Composable
 fun NyxHideScreen() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     NyxMiuixScope {
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = "隐藏与反检测",
-                navigationIcon = {
-                    IconButton(onClick = { navigator.pop() }) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Card(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(12.dp)
-                .fillMaxSize()
-        ) {
-            Column(
+        Scaffold(
+            topBar = {
+                SmallTopAppBar(
+                    title = "隐藏与反检测",
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.pop() }) {
+                            Icon(
+                                imageVector = MiuixIcons.Back,
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
+                            )
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Card(
                 modifier = Modifier
+                    .padding(innerPadding)
+                    .padding(12.dp)
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
         ArrowPreference(
             title = "反检测体检",
             summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
@@ -348,6 +362,7 @@ fun NyxHideScreen() {
             },
             onClick = { selfCheck(context) { navigator.push(Route.NyxReport("Nyx 报告", it)) } },
         )
+                }
             }
         }
     }
@@ -356,43 +371,32 @@ fun NyxHideScreen() {
 @Composable
 fun NyxReportScreen(title: String, content: String) {
     val navigator = LocalNavigator.current
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = title,
-                navigationIcon = {
-                    IconButton(onClick = { navigator.pop() }) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(16.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text(content)
+    NyxMiuixScope {
+        Scaffold(
+            topBar = {
+                SmallTopAppBar(
+                    title = title,
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.pop() }) {
+                            Icon(
+                                imageVector = MiuixIcons.Back,
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
+                            )
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(content)
+            }
         }
-    }
-    }
-}
-
-@Composable
-private fun NyxMiuixScope(content: @Composable () -> Unit) {
-    if (LocalUiMode.current == UiMode.Miuix) {
-        content()
-    } else {
-        me.weishu.kernelsu.ui.theme.MiuixKernelSUTheme(
-            appSettings = me.weishu.kernelsu.ui.theme.ThemeController.getAppSettings(LocalContext.current),
-            content = content,
-        )
     }
 }
