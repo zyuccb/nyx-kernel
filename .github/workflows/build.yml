@@ -42,13 +42,16 @@ jobs:
           set -x
           BT=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -1)
           echo "BT=$BT"
-          ls $BT | head -20
-          cd manager/app/build/outputs/apk/debug
-          ls -l
-          $BT/zipalign -f 4 app-debug.apk aligned.apk
+          find manager/app/build/outputs -name "*.apk" -print
+          APK=$(find manager/app/build/outputs -name "*.apk" | head -1)
+          echo "APK=$APK"
+          $BT/zipalign -f 4 "$APK" aligned.apk
           $BT/apksigner sign --ks "$RUNNER_TEMP/nyx.jks" --ks-key-alias "${{ secrets.NYX_KEY_ALIAS }}" --ks-pass "pass:${{ secrets.NYX_STORE_PASS }}" --key-pass "pass:${{ secrets.NYX_KEY_PASS }}" --out nyx-manager.apk aligned.apk
           ls -l nyx-manager.apk
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: nyx-manager
-          path: manager/app/build/outputs/apk/debug/nyx-manager.apk
+          path: |
+            nyx-manager.apk
+            manager/app/build/outputs/**/*.apk
