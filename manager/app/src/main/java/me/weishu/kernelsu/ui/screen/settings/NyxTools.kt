@@ -403,6 +403,21 @@ private fun selfCheck(context: Context) {
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
+        var hideExpanded by remember { mutableStateOf(true) }
+        ArrowPreference(
+            title = "隐藏与反检测",
+            summary = "体检 / 一键隐身 / 指纹 / 隐藏路径 / 自隐藏 / 自动切换 / 动态管理器 / 持久化",
+            startAction = {
+                Icon(
+                    Icons.Rounded.Security,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = { hideExpanded = !hideExpanded },
+        )
+        if (hideExpanded) {
         ArrowPreference(
             title = "反检测体检",
             summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
@@ -512,17 +527,6 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             },
             onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
         )
-        val modulePicker = rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocument()
-        ) { uri -> if (uri != null) auditModulePackage(context, uri) }
-        ArrowPreference(
-            title = "模块包体检",
-            summary = "安装前检查 zip：脚本、文件数、module.prop",
-            startAction = {
-                Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
-        )
         var autoHide by remember {
             mutableStateOf(
                 context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
@@ -598,6 +602,19 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 )
             },
             onCheckedChange = { persist = it; persistHiding(context, it) },
+        )
+        }
+
+        val modulePicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri -> if (uri != null) auditModulePackage(context, uri) }
+        ArrowPreference(
+            title = "模块包体检",
+            summary = "安装前检查 zip：脚本、文件数、module.prop",
+            startAction = {
+                Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
         )
 
         ArrowPreference(
