@@ -276,7 +276,8 @@ fun NyxDetectScreen() {
         scanning = false
     }
 
-    val riskCount = results.count { it.risky }
+    val riskyItems = results.filter { it.risky }
+    val riskCount = riskyItems.size
 
     NyxMiuixScope {
         Scaffold(
@@ -309,20 +310,30 @@ fun NyxDetectScreen() {
                 ) {
                     ArrowPreference(
                         title = if (scanning) "检测中…" else "重新检测",
-                        summary = if (scanning) "正在逐项检查" else "共 ${results.size} 项，异常 $riskCount 项",
+                        summary = if (scanning) "正在逐项检查" else "已检测 ${results.size} 项，只显示异常 $riskCount 项",
                         onClick = { round++ },
                     )
                     ArrowPreference(
                         title = "查看报告文本",
                         summary = "把本次结果整页展开",
                         onClick = {
-                            val text = results.joinToString("\n\n") { r ->
+                            val text = riskyItems.joinToString("\n\n") { r ->
                                 (if (r.risky) "[异常] " else "[正常] ") + r.title + "\n" + r.detail
                             }
                             navigator.push(Route.NyxReport("环境检测报告", text.ifEmpty { "尚未完成检测" }))
                         },
                     )
-                    results.forEach { item ->
+                    if (!scanning && riskyItems.isEmpty()) {
+                        Text(
+                            text = "未发现异常项",
+                            fontSize = 15.sp,
+                            color = Color(0xFF43A047),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp)
+                        )
+                    }
+                    riskyItems.forEach { item ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
