@@ -173,7 +173,7 @@ fun HomePagerMaterial(
             }
             StatsRow(state = state, actions = actions)
             InfoCard(systemInfo = state.systemInfo, showFullStatus = state.showFullStatus)
-            SupportLinks(onOpenUrl = actions.onOpenUrl)
+            if (false) SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(
                 Modifier.height(
                     bottomInnerPadding + if (!Natives.isFullFeatured())
@@ -804,7 +804,7 @@ private fun HomeScreenPreviewContent(
                 actions = actions
             )
             InfoCard(previewSystemInfo.copy(selinuxStatus = selinuxStatus), showFullStatus = true)
-            SupportLinks(onOpenUrl = {})
+            if (false) SupportLinks(onOpenUrl = {})
         }
     }
 }

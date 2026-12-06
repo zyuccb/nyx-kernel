@@ -200,7 +200,7 @@ fun HomePagerMiuix(
                             showFullStatus = state.showFullStatus,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        SupportLinks(
+                        if (false) SupportLinks(
                             onOpenUrl = actions.onOpenUrl,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -797,7 +797,7 @@ private fun HomeScreenPreviewContent(
                 showFullStatus = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            SupportLinks(
+            if (false) SupportLinks(
                 onOpenUrl = {},
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -463,7 +463,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     var appContentReady by remember { mutableStateOf(false) }
-                    var splashDismissed by remember { mutableStateOf(false) }
+                    var splashDismissed by remember { mutableStateOf(true) }
 
                     SideEffect {
                         if (!appContentReady) appContentReady = true
