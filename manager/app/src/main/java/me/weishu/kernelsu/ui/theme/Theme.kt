@@ -104,12 +104,12 @@ fun KernelSUTheme(
     when (uiMode) {
         UiMode.Miuix -> MiuixKernelSUTheme(
             appSettings = currentAppSettings,
-            content = { NyxWallpaper { content() } }
+            content = content
         )
 
         UiMode.Material -> MaterialKernelSUTheme(
             appSettings = currentAppSettings,
-            content = { NyxWallpaper { content() } }
+            content = content
         )
     }
 }
