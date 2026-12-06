@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +173,40 @@ private fun randomUnameRotation(context: Context, enabled: Boolean) {
     }
 }
 
+
+private val fingerprintLibrary = listOf(
+    "Pixel 7" to "6.1.68-android14-release",
+    "Xiaomi 13" to "5.15.94-android13",
+    "Galaxy S23" to "5.15.78-android13",
+    "Redmi Note 10 Pro" to "4.14.186-build_QY-12.18",
+)
+
+private fun applyFingerprint(context: Context, uname: String, label: String) {
+    thread {
+        val ok = runCatching { execKsud("susfs config set uname_value " + uname) }.getOrDefault(false)
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(
+                context,
+                if (ok) label + " 指纹已套用" else label + " 套用失败：需要内核支持",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+}
+
+private fun addSusPath(context: Context, path: String) {
+    thread {
+        val ok = runCatching { execKsud("susfs add_sus_path " + path) }.getOrDefault(false)
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(
+                context,
+                if (ok) "已隐藏 " + path else "隐藏失败：需要内核支持",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -250,6 +286,54 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 )
             },
             onCheckedChange = { randUname = it; randomUnameRotation(context, it) },
+        )
+        ArrowPreference(
+            title = "指纹库：POCO F5",
+            summary = "伪装成 5.15.94-android13",
+            startAction = {
+                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { applyFingerprint(context, "5.15.94-android13", "POCO F5") },
+        )
+        ArrowPreference(
+            title = "指纹库：Galaxy S23",
+            summary = "伪装成 5.15.78-android13",
+            startAction = {
+                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { applyFingerprint(context, "5.15.78-android13", "Galaxy S23") },
+        )
+        ArrowPreference(
+            title = "指纹库：Pixel 7",
+            summary = "伪装成 6.1.68-android14-release",
+            startAction = {
+                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { applyFingerprint(context, "6.1.68-android14-release", "Pixel 7") },
+        )
+        ArrowPreference(
+            title = "隐藏路径：模块目录",
+            summary = "对检测隐藏 /data/adb/modules",
+            startAction = {
+                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { addSusPath(context, "/data/adb/modules") },
+        )
+        ArrowPreference(
+            title = "隐藏路径：KSU 目录",
+            summary = "对检测隐藏 /data/adb/ksu",
+            startAction = {
+                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { addSusPath(context, "/data/adb/ksu") },
+        )
+        ArrowPreference(
+            title = "隐藏路径：临时目录",
+            summary = "对检测隐藏 /data/local/tmp",
+            startAction = {
+                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { addSusPath(context, "/data/local/tmp") },
         )
         var persist by remember {
             mutableStateOf(
