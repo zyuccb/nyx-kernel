@@ -24,8 +24,8 @@
     <string name="home">Početna</string>
     <string name="home_not_installed">Nije instalirano</string>
     <string name="home_click_to_install">Kliknite da instalirate</string>
-    <string name="home_unsupported">Nepodržano</string>
-    <string name="home_unsupported_reason">Nyx samo podržava GKI kernele sad</string>
+    <string name="home_unsupported">Not installed</string>
+    <string name="home_unsupported_reason">Kernel not installed. Non-GKI devices (e.g. 4.x) require manually building and flashing the kernel.</string>
     <string name="home_manager_version">Verzija Upravitelja</string>
     <string name="home_fingerprint">Otisak prsta</string>
     <string name="home_selinux_status">SELinux stanje</string>

@@ -65,8 +65,8 @@
     <string name="profile_capabilities">Fähigkeiten</string>
     <string name="profile_umount_modules">Module aushängen</string>
     <string name="module_downloading">Lädt Modul %s herunter</string>
-    <string name="home_unsupported">Nicht unterstützt</string>
-    <string name="home_unsupported_reason">Nyx unterstützt derzeit nur GKI-Kernel.</string>
+    <string name="home_unsupported">Not installed</string>
+    <string name="home_unsupported_reason">Kernel not installed. Non-GKI devices (e.g. 4.x) require manually building and flashing the kernel.</string>
     <string name="home_kernel">Kernelversion</string>
     <string name="home_fingerprint">Fingerabdruck</string>
     <string name="module_install">Installieren</string>

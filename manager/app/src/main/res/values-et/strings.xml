@@ -32,8 +32,8 @@
     <string name="home">Kodu</string>
     <string name="home_click_to_install">Klõpsa paigaldamiseks</string>
     <string name="home_not_installed">Pole paigaldatud</string>
-    <string name="home_unsupported">Mittetoetatud</string>
-    <string name="home_unsupported_reason">Nyx toetab hetkel vaid GSI tuumasid</string>
+    <string name="home_unsupported">Not installed</string>
+    <string name="home_unsupported_reason">Kernel not installed. Non-GKI devices (e.g. 4.x) require manually building and flashing the kernel.</string>
     <string name="home_selinux_status">SELinuxi olek</string>
     <string name="selinux_status_disabled">Keelatud</string>
     <string name="selinux_status_enforcing">Jõustav</string>
