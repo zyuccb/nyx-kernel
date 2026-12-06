@@ -134,6 +134,9 @@ class MainActivity : ComponentActivity() {
                     ) { darkMode },
                 )
                 window.isNavigationBarContrastEnforced = false
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+
                 onDispose { }
             }
 
