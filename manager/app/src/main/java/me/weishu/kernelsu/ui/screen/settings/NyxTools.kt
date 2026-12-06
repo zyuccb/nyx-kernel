@@ -14,6 +14,9 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -394,7 +397,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
         var report by remember { mutableStateOf<String?>(null) }
-        var hideExpanded by remember { mutableStateOf(true) }
+        var hideExpanded by remember { mutableStateOf(false) }
 
         report?.let { text ->
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -425,6 +428,18 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             onClick = { hideExpanded = !hideExpanded },
         )
         if (hideExpanded) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { hideExpanded = false }) {
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                ) {
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.88f)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(12.dp)
+                    ) {
+                    ) {
         ArrowPreference(
             title = "反检测体检",
             summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
@@ -676,6 +691,16 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             },
             onClick = { selfCheck(context) },
         )
+                        ArrowPreference(
+                            title = "关闭",
+                            summary = "收起隐藏与反检测",
+                            onClick = { hideExpanded = false },
+                        )
+                    }
+                }
+            }
+        }
+
         ArrowPreference(
             title = "更新通道：Nyx",
             summary = "github.com/zyuccb/nyx-kernel",
