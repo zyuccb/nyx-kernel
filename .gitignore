@@ -1,0 +1,8 @@
+*.apk
+*.zip
+out/
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
