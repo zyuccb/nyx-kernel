@@ -150,11 +150,15 @@ private fun randomUnameRotation(context: Context, enabled: Boolean) {
         runCatching {
             val shell = getRootShell()
             if (enabled) {
-                val list = randomUname.joinToString(" ")
+                val d = "\u0024"
                 val script = "#!/system/bin/sh\n" +
-                    "arr=(" + list + ")\n" +
-                    "v=${arr[(RANDOM % " + "${#arr[@]}".let { it } + ")]}\n" +
-                    "$(getKsuDaemonPath()) susfs config set uname_value $v\n"
+                    "n=" + d + "(( " + d + d + " % 3 ))\n" +
+                    "case " + d + "n in\n" +
+                    "0) V=\"" + randomUname[0] + "\" ;;\n" +
+                    "1) V=\"" + randomUname[1] + "\" ;;\n" +
+                    "*) V=\"" + randomUname[2] + "\" ;;\n" +
+                    "esac\n" +
+                    (getKsuDaemonPath() + " susfs config set uname_value " + d + "V\n")
                 shell.newJob().add(
                     "mkdir -p /data/adb/service.d",
                     "cat > /data/adb/service.d/nyx-random-uname.sh <<NYXEOF\n" + script + "NYXEOF",
