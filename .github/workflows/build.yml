@@ -15,10 +15,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Android SDK 36
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK 37
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0" >/dev/null
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
       - name: Seed KPM tools
         run: |
           mkdir -p manager/app/build/generated/kpmTools/jniLibs/arm64-v8a manager/app/build/generated/kpmTools/assets/kpm
