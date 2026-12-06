@@ -4,7 +4,7 @@
     <string name="home_not_installed">Не установлен</string>
     <string name="home_click_to_install">Нажмите, чтобы установить</string>
     <string name="home_working">Работает</string>
-    <string name="home_working_version">Версия: %s</string>
+    <string name="home_working_version">Версия: %d</string>
     <!--Don't translate this string!-->
     <string name="home_unsupported">Не поддерживается</string>
     <string name="home_unsupported_reason">Теперь Nyx поддерживает только ядра GKI, однако вы всё ещё можете пропатчить образ для GKI-устройств.</string>
@@ -43,9 +43,9 @@
     <string name="safe_mode">Безопасный режим</string>
     <string name="reboot_to_apply">Перезагрузите, чтобы изменения вступили в силу</string>
     <string name="module_magisk_conflict">Модули недоступны из-за конфликта с Magisk!</string>
-    <string name="home_learn_kernelsu">Узнайте о Nyx</string>
-    <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
-    <string name="home_click_to_learn_kernelsu">Узнайте, как установить Nyx и использовать модули.</string>
+    <string name="home_learn_Nyx">Узнайте о Nyx</string>
+    <string name="home_learn_Nyx_url">https://Nyx.org/ru_RU/guide/what-is-Nyx.html</string>
+    <string name="home_click_to_learn_Nyx">Узнайте, как установить Nyx и использовать модули.</string>
     <string name="home_support_title">Поддержите нас</string>
     <string name="home_support_content">Nyx был и всегда будет бесплатным и открытым проектом. Однако Вы всегда можете поддержать нас, отправив небольшое пожертвование.</string>
     <string name="about_source_code"><![CDATA[Посмотреть исходный код на %1$s<br/>Присоединяйтесь к нашему %2$s каналу]]></string>
@@ -77,11 +77,7 @@
     <string name="failed_to_update_sepolicy">Не удалось обновить правила SELinux для %s</string>
     <string name="launch_app">Запустить</string>
     <string name="restart_app">Перезапустить</string>
-    <string name="home_lkm_update_available">Доступна новая версия встроенного LKM. Нажмите, чтобы обновить.</string>
-    <string name="home_lkm_custom">Пользовательский</string>
-    <string name="require_manager_version">Требуется обновить менеджер.</string>
-    <string name="require_kernel_version">Требуется обновить ядро. Нажмите, чтобы установить.</string>
-    <string name="require_kernel_version_gki">Требуется обновить ядро.</string>
+    <string name="require_kernel_version">Текущая версия Nyx %1$d слишком низкая для правильной работы менеджера. Пожалуйста, обновите до версии %2$d или выше!</string>
     <string name="module_changelog">Список изменений</string>
     <string name="app_profile_template_import_success">Успешный импорт</string>
     <string name="app_profile_export_to_clipboard">Экспортировать в буфер обмена</string>
@@ -111,12 +107,7 @@
     <string name="direct_install">Прямая установка (Рекомендуется)</string>
     <string name="install_inactive_slot">Установка в неактивный слот (После OTA)</string>
     <string name="install_next">Далее</string>
-    <string name="select_file">Выбрать файл и пропатчить</string>
-    <string name="download_file">Скачать файл и пропатчить</string>
-    <string name="download_dialog_title">Введите URL образа</string>
-    <string name="download_dialog_msg">Полный OTA-образ или заводской образ</string>
-    <string name="download_no_boot_partition">В образе не найдены разделы boot, init_boot или vendor_boot</string>
-    <string name="download_probe_failed">Не удалось проверить образ: %1$s</string>
+    <string name="select_file">Выбрать файл</string>
     <string name="install_inactive_slot_warning">Ваше устройство будет **ПРИНУДИТЕЛЬНО** загружено в текущий неактивный слот после перезагрузки!
 \n Используйте эту опцию только после завершения OTA.
 \n Продолжить?</string>
@@ -180,6 +171,7 @@
     <string name="module_repos">Репозиторий</string>
     <string name="module_repos_sort_name">Имя (А → Я)</string>
     <string name="module_repos_source_code">Исходный код</string>
+    <string name="home_gki_warning">Начиная с версии 3.0.0, режим работы GKI будет использоваться только в тестовых средах. Мы не рекомендуем его для ежедневного использования, а image файлы больше предоставляться не будут.</string>
     <string name="network_offline">Нет подключения к сети</string>
     <string name="network_retry">Повторить</string>
     <string name="tab_readme">README</string>
@@ -212,9 +204,4 @@
     <string name="color_amber">Янтарный</string>
     <string name="color_blue_grey">Серо-голубой</string>
     <string name="color_sakura">Сакура</string>
-    <string name="profile_flags_desc_no_new_privs">Предотвращает дальнейшее повышение привилегий через Nyx в контексте этого root-профиля.</string>
-    <string name="install_force_backup">Сохранить резервную копию как оригинальный образ</string>
-    <string name="install_force_backup_summary">Пожалуйста, убедитесь, что выбранный образ boot является оригинальным образом</string>
-    <string name="settings_check_ci_update">Проверять обновления CI</string>
-    <string name="settings_check_ci_update_summary">Проверять сборки CI ветки main на главной странице и уведомлять о наличии обновлений.</string>
 </resources>

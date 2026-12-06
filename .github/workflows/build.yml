@@ -22,14 +22,9 @@ jobs:
           SDKM=$SDK/cmdline-tools/16.0/bin/sdkmanager
           $SDKM --version || true
           printf "y\ny\ny\ny\n" | $SDKM --sdk_root=$SDK --licenses >/dev/null 2>&1 || true
-          $SDKM --sdk_root=$SDK --install "platforms;android-37" "build-tools;37.0.0" || echo "INSTALL_FAILED=$?"
+          $SDKM --sdk_root=$SDK --install "platforms;android-36" "platforms;android-37" "build-tools;37.0.0" || echo "INSTALL_FAILED=$?"
           ls $SDK/platforms || true
           ls $SDK/build-tools || true
-      - name: Seed KPM tools
-        run: |
-          mkdir -p manager/app/build/generated/kpmTools/jniLibs/arm64-v8a manager/app/build/generated/kpmTools/assets/kpm
-          cp ci/kpm/libkptools.so manager/app/build/generated/kpmTools/jniLibs/arm64-v8a/
-          cp ci/kpm/kpimg manager/app/build/generated/kpmTools/assets/kpm/
       - name: Decode keystore
         run: echo "${{ secrets.NYX_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/nyx.jks"
       - name: Build
@@ -38,7 +33,7 @@ jobs:
           chmod +x gradlew
           ok=1
           for i in 1 2 3; do
-            ./gradlew :app:assembleDebug -x lint -x downloadKpmTools --no-daemon && ok=0 && break
+            ./gradlew :app:assembleDebug -x lint --no-daemon && ok=0 && break
             echo "attempt $i failed, retry"; sleep 15
           done
           exit $ok

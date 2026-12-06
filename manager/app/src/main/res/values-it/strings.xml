@@ -4,7 +4,7 @@
     <string name="home_not_installed">Non installato</string>
     <string name="home_click_to_install">Clicca per installare</string>
     <string name="home_working">In esecuzione</string>
-    <string name="home_working_version">Versione: %s</string>
+    <string name="home_working_version">Versione: %d</string>
     <string name="home_unsupported">Non supportato</string>
     <string name="home_unsupported_reason">Nyx ora supporta solo i kernel GKI</string>
     <string name="home_kernel">Kernel</string>
@@ -41,9 +41,9 @@
     <string name="safe_mode">Modalità provvisoria</string>
     <string name="reboot_to_apply">Riavvia per applicare la modifica</string>
     <string name="module_magisk_conflict">I moduli sono disabilitati perché in conflitto con Magisk!</string>
-    <string name="home_learn_kernelsu">Scopri Nyx</string>
-    <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
-    <string name="home_click_to_learn_kernelsu">Scopri come installare Nyx e utilizzare i moduli</string>
+    <string name="home_learn_Nyx">Scopri Nyx</string>
+    <string name="home_learn_Nyx_url">https://Nyx.org/guide/what-is-Nyx.html</string>
+    <string name="home_click_to_learn_Nyx">Scopri come installare Nyx e utilizzare i moduli</string>
     <string name="home_support_title">Supportaci</string>
     <string name="home_support_content">Nyx è, e sempre sarà, gratuito e open source. Puoi comunque mostrarci il tuo apprezzamento facendo una donazione.</string>
     <string name="about_source_code"><![CDATA[Visualizza il codice sorgente su %1$s<br/>Unisciti al nostro canale %2$s]]></string>
@@ -73,11 +73,7 @@
     <string name="profile_umount_modules_summary">Attivando questa opzione permetterai a Nyx di ripristinare ogni file modificato dai moduli per questa app.</string>
     <string name="profile_selinux_domain">Dominio</string>
     <string name="settings_umount_modules_default_summary">Il valore predefinito per \"Scollega moduli\" in App Profile. Se attivato, rimuoverà tutte le modifiche al sistema da parte dei moduli per le applicazioni che non hanno un profilo impostato.</string>
-    <string name="home_lkm_update_available">È disponibile una versione più recente dell\'LKM integrato. Tocca per aggiornare.</string>
-    <string name="home_lkm_custom">Personalizzato</string>
-    <string name="require_manager_version">È necessario aggiornare il gestore.</string>
-    <string name="require_kernel_version">È necessario aggiornare il kernel. Tocca per installare.</string>
-    <string name="require_kernel_version_gki">È necessario aggiornare il kernel.</string>
+    <string name="require_kernel_version">La versione attualmente installata di Nyx (%1$d) è troppo vecchia ed il gestore non può funzionare correttamente. Si prega di aggiornare alla versione %2$d o successiva!</string>
     <string name="module_changelog">Registro aggiornamenti</string>
     <string name="app_profile_template_create">Crea modello</string>
     <string name="app_profile_template_edit">Modifica modello</string>
@@ -108,12 +104,7 @@
     <string name="select_kmi">Scegli il KMI</string>
     <string name="install_next">Avanti</string>
     <string name="direct_install">Installazione diretta (Raccomandata)</string>
-    <string name="select_file">Seleziona un file e applica la patch</string>
-    <string name="download_file">Scarica un file e applica la patch</string>
-    <string name="download_dialog_title">Inserisci l\'URL dell\'immagine</string>
-    <string name="download_dialog_msg">Immagine OTA completa o immagine di fabbrica</string>
-    <string name="download_no_boot_partition">Nessuna partizione boot, init_boot o vendor_boot trovata nell\'immagine</string>
-    <string name="download_probe_failed">Impossibile analizzare l\'immagine: %1$s</string>
+    <string name="select_file">Scegli un file</string>
     <string name="install_inactive_slot">Installa nello slot inattivo (dopo OTA)</string>
     <string name="install_inactive_slot_warning">Il tuo dispositivo sarà **FORZATO** ad avviarsi nello slot inattivo dopo il riavvio!
 \nUsa questa opzione solo quando l\'applicazione dell\'aggiornamento OTA è terminata.
@@ -134,10 +125,4 @@
     <string name="settings_sucompat_summary">Consente alle app con autorizzazione Superuser nel profilo app di ottenere una shell superuser eseguendo /system/bin/su; efficace solo per i nuovi processi.</string>
     <string name="settings_kernel_umount">Umount del kernel</string>
     <string name="settings_kernel_umount_summary">Comportamento di umount a livello di kernel controllato da Nyx</string>
-    <string name="profile_flags_desc_no_new_privs">Impedisce un\'ulteriore escalation dei privilegi tramite Nyx nel contesto di questo profilo root.</string>
-    <string name="install_force_backup">Esegui backup come immagine originale</string>
-    <string name="install_force_backup_summary">Assicurati che l\'immagine di boot selezionata sia l\'immagine originale</string>
-    <string name="settings_check_ci_update">Controlla gli aggiornamenti CI</string>
-    <string name="settings_check_ci_update_summary">Controlla le build CI del branch main nella pagina principale e notifica quando è disponibile un aggiornamento.</string>
-    <string name="settings_module_check_update">Controlla gli aggiornamenti dei moduli</string>
 </resources>

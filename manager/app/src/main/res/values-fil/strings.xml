@@ -8,7 +8,7 @@
     <string name="home">Panimula</string>
     <string name="home_click_to_install">I-click para i-install</string>
     <string name="home_working">Gumagana</string>
-    <string name="home_working_version">Bersyon: %s</string>
+    <string name="home_working_version">Bersyon: %d</string>
     <string name="selinux_status_unknown">Hindi matukoy</string>
     <string name="home_unsupported">Hindi Suportado</string>
     <string name="home_unsupported_reason">Sinusuportahan lamang ng Nyx ang mga GKI na kernel.</string>
@@ -31,8 +31,8 @@
     <string name="send_log">Ipadala ang mga log</string>
     <string name="reboot_to_apply">I-reboot para umepekto</string>
     <string name="module_magisk_conflict">Hindi magagamit ang mga module dahil sa isang salungatan sa Magisk!</string>
-    <string name="home_learn_kernelsu">Alamin ang Nyx</string>
-    <string name="home_click_to_learn_kernelsu">Matuto kung paano i-install ang Nyx at gumamit ng mga module</string>
+    <string name="home_learn_Nyx">Alamin ang Nyx</string>
+    <string name="home_click_to_learn_Nyx">Matuto kung paano i-install ang Nyx at gumamit ng mga module</string>
     <string name="home_support_title">Suportahan Kami</string>
     <string name="home_support_content">Ang Nyx ay, at palaging magiging, libre, at open source. Gayunpaman, maaari mong ipakita sa amin na nagmamalasakit ka sa pamamagitan ng pagbibigay ng donasyon.</string>
     <string name="about_source_code"><![CDATA[Tignan ang source code sa %1$s<br/>Sumali sa aming %2$s channel]]></string>
@@ -43,11 +43,7 @@
     <string name="profile_selinux_context">Konteksto ng SELinux</string>
     <string name="profile_umount_modules">I-unmount ang mga module</string>
     <string name="failed_to_update_app_profile">Nabigong i-update ang App Profile para sa %s</string>
-    <string name="home_lkm_update_available">May available na mas bagong naka-bundle na LKM. I-tap para mag-update.</string>
-    <string name="home_lkm_custom">Pasadya</string>
-    <string name="require_manager_version">Kailangang i-update ang manager.</string>
-    <string name="require_kernel_version">Kailangang i-update ang kernel. I-tap para i-install.</string>
-    <string name="require_kernel_version_gki">Kailangang i-update ang kernel.</string>
+    <string name="require_kernel_version">Ang kasalukuyang bersyon ng Nyx %1$d ay masyadong mababa para gumana nang maayos ang manager. Mangyaring mag-upgrade sa bersyon %2$d o mas mataas!</string>
     <string name="profile_umount_modules_summary">Ang pag-enable sa opsyong ito ay magbibigay-daan sa Nyx na ibalik ang anumang binagong file ng mga module para sa app na ito.</string>
     <string name="profile_selinux_rules">Mga Tuntunin</string>
     <string name="module_downloading">Nagda-download ng modyul: %s</string>
@@ -75,7 +71,7 @@
     <string name="module_sort_enabled_first">Pinagana muna</string>
     <string name="confirm">Kumpirmahin</string>
     <string name="safe_mode">Safe mode</string>
-    <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
+    <string name="home_learn_Nyx_url">https://Nyx.org/guide/what-is-Nyx.html</string>
     <string name="profile_default">Default</string>
     <string name="profile_template">Template</string>
     <string name="profile_custom">Pasadya</string>
@@ -112,12 +108,7 @@
     <string name="enable_web_debugging">I-enable ang pag-debug ng WebView</string>
     <string name="enable_web_debugging_summary">Maaaring gamitin para i-debug ang WebUI. Mangyaring paganahin kung kinakailangan lang.</string>
     <string name="direct_install">Direktang pag-install (Inirerekomenda)</string>
-    <string name="select_file">Pumili ng file at i-patch</string>
-    <string name="download_file">I-download ang file at i-patch</string>
-    <string name="download_dialog_title">Ilagay ang URL ng imahe</string>
-    <string name="download_dialog_msg">Buong OTA na imahe o factory na imahe</string>
-    <string name="download_no_boot_partition">Walang nakitang boot, init_boot, o vendor_boot na partition sa imahe</string>
-    <string name="download_probe_failed">Nabigong i-probe ang imahe: %1$s</string>
+    <string name="select_file">Pumili ng file</string>
     <string name="install_inactive_slot">I-install sa hindi aktibong slot (Pagkatapos ng OTA)</string>
     <string name="install_inactive_slot_warning">Ang iyong device ay **PIPILITIN** na i-boot sa kasalukuyang hindi aktibong slot pagkatapos ng reboot!\nGamitin lamang ang opsyon na ito kung tapos na ang OTA.\nMagpatuloy?</string>
     <string name="install_next">Susunod</string>
@@ -142,10 +133,4 @@
     <string name="module_repos_source_code">Source code</string>
     <string name="metamodule_uninstall_confirm">Sigurado ka ba gusto mong i-uninstall ang module na %s? Aapektuhan ng aksyon na ito ang lahat ng mga module, at hindi na gagana ang mga feature na ibinigay ng metamodule (tulad ng pag-mount).</string>
     <string name="safe_mode_module_disabled">Naka-disable sa safe mode ang pag-install ng mga module</string>
-    <string name="profile_flags_desc_no_new_privs">Pinipigilan ang karagdagang pagtaas ng pribilehiyo sa pamamagitan ng Nyx mula sa loob ng konteksto ng root profile na ito.</string>
-    <string name="install_force_backup">I-backup bilang stock image</string>
-    <string name="install_force_backup_summary">Pakisigurado na stock image ang napili mong boot image</string>
-    <string name="settings_check_ci_update">Tumingin para sa mga CI update</string>
-    <string name="settings_check_ci_update_summary">Tumingin ng mga CI build ng main branch sa home page at mag-abiso kapag may available na update.</string>
-    <string name="settings_module_check_update">Tumingin ng mga update para sa module</string>
 </resources>

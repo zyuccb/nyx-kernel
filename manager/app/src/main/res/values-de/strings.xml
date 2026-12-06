@@ -4,7 +4,7 @@
     <string name="home_not_installed">Nicht installiert</string>
     <string name="selinux_status_permissive">Permissiv</string>
     <string name="home_working">Funktioniert</string>
-    <string name="home_working_version">Version: %s</string>
+    <string name="home_working_version">Version: %d</string>
     <string name="superuser">Superuser</string>
     <string name="home_click_to_install">Tippe zum Installieren</string>
     <string name="selinux_status_unknown">Unbekannt</string>
@@ -15,8 +15,8 @@
     <string name="module_author">Autor</string>
     <string name="about">Über Nyx</string>
     <string name="module_magisk_conflict">Module sind aufgrund eines Konfliktes mit Magisk nicht verfügbar!</string>
-    <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
-    <string name="home_click_to_learn_kernelsu">Erfahre, wie Nyx installiert wird und wie Module verwendet werden.</string>
+    <string name="home_learn_Nyx_url">https://Nyx.org/guide/what-is-Nyx.html</string>
+    <string name="home_click_to_learn_Nyx">Erfahre, wie Nyx installiert wird und wie Module verwendet werden.</string>
     <string name="home_support_title">Unterstütze uns</string>
     <string name="home_support_content">Nyx ist und wird immer frei und quelloffen sein. Du kannst uns jedoch deine Unterstützung zeigen, indem du eine Spende tätigst.</string>
     <string name="profile_selinux_context">SELinux-Kontext</string>
@@ -55,7 +55,7 @@
     <string name="module_version">Version</string>
     <string name="show_system_apps">System-Apps anzeigen</string>
     <string name="send_log">Protokoll senden</string>
-    <string name="home_learn_kernelsu">Nyx verstehen</string>
+    <string name="home_learn_Nyx">Nyx verstehen</string>
     <string name="safe_mode">Sicherer Modus</string>
     <string name="reboot_to_apply">Neustarten, damit Änderungen wirksam werden</string>
     <string name="about_source_code"><![CDATA[Quellcode einsehen unter %1$s<br/>Unserem %2$s-Kanal beitreten]]></string>
@@ -73,11 +73,7 @@
     <string name="reboot_userspace">Soft Reboot</string>
     <string name="module_uninstall_confirm">Möchtest du wirklich Modul %s deinstallieren?</string>
     <string name="module_uninstall_failed">Deinstallation fehlgeschlagen: %s</string>
-    <string name="home_lkm_update_available">Eine neuere Version des mitgelieferten LKM ist verfügbar. Zum Aktualisieren tippen.</string>
-    <string name="home_lkm_custom">Benutzerdefiniert</string>
-    <string name="require_manager_version">Manager-Update erforderlich.</string>
-    <string name="require_kernel_version">Kernel-Update erforderlich. Zum Installieren tippen.</string>
-    <string name="require_kernel_version_gki">Kernel-Update erforderlich.</string>
+    <string name="require_kernel_version">Die aktuelle Nyx-Version %1$d ist zu alt für diese Manager-Version. Bitte auf Version %2$d oder höher aktualisieren!</string>
     <string name="module_changelog">Änderungsprotokoll</string>
     <string name="app_profile_template_import_success">Erfolgreich importiert</string>
     <string name="app_profile_export_to_clipboard">In Zwischenablage exportieren</string>
@@ -104,12 +100,7 @@
     <string name="select_kmi">KMI auswählen</string>
     <string name="install_next">Weiter</string>
     <string name="direct_install">Direkte Installation (empfohlen)</string>
-    <string name="select_file">Eine Datei auswählen und patchen</string>
-    <string name="download_file">Eine Datei herunterladen und patchen</string>
-    <string name="download_dialog_title">Bild-URL eingeben</string>
-    <string name="download_dialog_msg">Vollständiges OTA-Image oder Factory-Image</string>
-    <string name="download_no_boot_partition">Keine boot-, init_boot- oder vendor_boot-Partition im Image gefunden</string>
-    <string name="download_probe_failed">Image konnte nicht überprüft werden: %1$s</string>
+    <string name="select_file">Datei auswählen</string>
     <string name="install_inactive_slot">In inaktiven Slot installieren (nach OTA)</string>
     <string name="install_inactive_slot_warning">Nach einem Neustart wird dein Gerät **GEZWUNGEN** in den derzeit inaktiven Slot zu starten!
 \nBenutze dies nur nach Fertigstellung des OTA.
@@ -141,6 +132,7 @@
     <string name="module_repos_source_code">Quellcode</string>
     <string name="metamodule_uninstall_confirm">Sind Sie sich sicher, das Modul %s zu deinstallieren? Diese Aktion wirkt sich auf alle Module aus und spezielle Funktionen, welche von dem Metamodul bereitgestellt werden (sowie montieren), werden nicnt mehr funktioneren.</string>
     <string name="safe_mode_module_disabled">Modulinstallation ist im sicheren Modus deaktiviert</string>
+    <string name="home_gki_warning">Ab v3.0.0 wird der GKI Arbeitsmodus nur in Testumgebungen genutzt werden. Wir empfehlen es nicht für die tägliche Nutzung und Bilddateien werden nicht mehr bereitgestellt werden.</string>
     <string name="su_not_allowed">Es konnte für %s keine Superuser-Berechtigung gegeben werden</string>
     <string name="app_profile_affects_following_apps">Wirkt sich auf folgende Apps aus</string>
     <string name="settings_sucompat">Su-Binärdatei umleiten</string>
@@ -149,9 +141,4 @@
     <string name="install_select_partition">Partition wählen</string>
     <string name="install_upload_lkm_file">Nutze lokale LKM Datei</string>
     <string name="install_only_support_ko_file">Nur .ko Dateien unterstützt</string>
-    <string name="profile_flags_desc_no_new_privs">Verhindert eine weitere Rechteausweitung über Nyx innerhalb dieses Root-Profils.</string>
-    <string name="install_force_backup">Als Original-Image sichern</string>
-    <string name="install_force_backup_summary">Bitte stelle sicher, dass das ausgewählte Boot-Image das Original-Image ist</string>
-    <string name="settings_check_ci_update">Auf CI-Aktualisierungen prüfen</string>
-    <string name="settings_check_ci_update_summary">Suche auf der Startseite nach CI-Builds des main-Branches und benachrichtige, wenn ein Update verfügbar ist.</string>
 </resources>

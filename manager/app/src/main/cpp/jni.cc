@@ -14,30 +14,18 @@
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_getVersion(JNIEnv *env, jobject) {
-    uint32_t version = get_version();
+Java_me_weishu_kernelsu_Natives_getVersion(JNIEnv *env, jobject) {
+    int version = get_version();
     if (version > 0) {
-        return static_cast<jint>(version);
+        return version;
     }
     // try legacy method as fallback
-    return static_cast<jint>(legacy_get_info().first);
+    return legacy_get_info().first;
 }
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_getKernelUAPIVersion(JNIEnv *env, jobject) {
-    return get_kernel_uapi_version();
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_getManagerUAPIVersion(JNIEnv *env, jobject) {
-    return get_manager_uapi_version();
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_getSuperuserCount(JNIEnv *env, jobject) {
+Java_me_weishu_kernelsu_Natives_getSuperuserCount(JNIEnv *env, jobject) {
     struct ksu_new_get_allow_list_cmd cmd = {
         .count = 0
     };
@@ -47,37 +35,31 @@ Java_com_sukisu_nova_Natives_getSuperuserCount(JNIEnv *env, jobject) {
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isSafeMode(JNIEnv *env, jclass clazz) {
+Java_me_weishu_kernelsu_Natives_isSafeMode(JNIEnv *env, jclass clazz) {
     return is_safe_mode();
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isLkmMode(JNIEnv *env, jclass clazz) {
+Java_me_weishu_kernelsu_Natives_isLkmMode(JNIEnv *env, jclass clazz) {
     return is_lkm_mode();
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isLkmBundled(JNIEnv *env, jclass clazz) {
-    return is_lkm_bundled();
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isLateLoadMode(JNIEnv *env, jclass clazz) {
+Java_me_weishu_kernelsu_Natives_isLateLoadMode(JNIEnv *env, jclass clazz) {
     return is_late_load_mode();
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isManager(JNIEnv *env, jclass clazz) {
+Java_me_weishu_kernelsu_Natives_isManager(JNIEnv *env, jclass clazz) {
     return is_manager();
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isPrBuild(JNIEnv *env, jclass clazz) {
+Java_me_weishu_kernelsu_Natives_isPrBuild(JNIEnv *env, jclass clazz) {
     return is_pr_build();
 }
 
@@ -140,7 +122,7 @@ static void fillArrayWithList(JNIEnv *env, jobject list, int *data, int count) {
 
 extern "C"
 JNIEXPORT jobject JNICALL
-Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, jint uid) {
+Java_me_weishu_kernelsu_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, jint uid) {
     if (env->GetStringLength(pkg) > KSU_MAX_PACKAGE_NAME) {
         return nullptr;
     }
@@ -158,7 +140,7 @@ Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, ji
 
     bool useDefaultProfile = get_app_profile(&profile) != 0;
 
-    auto cls = env->FindClass("com/sukisu/nova/Natives$Profile");
+    auto cls = env->FindClass("me/weishu/kernelsu/Natives$Profile");
     auto constructor = env->GetMethodID(cls, "<init>", "()V");
     auto obj = env->NewObject(cls, constructor);
     auto keyField = env->GetFieldID(cls, "name", "Ljava/lang/String;");
@@ -174,7 +156,6 @@ Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, ji
     auto capabilitiesField = env->GetFieldID(cls, "capabilities", "Ljava/util/List;");
     auto domainField = env->GetFieldID(cls, "context", "Ljava/lang/String;");
     auto namespacesField = env->GetFieldID(cls, "namespace", "I");
-    jfieldID flagsField = env->GetFieldID(cls, "flags", "J");
 
     auto nonRootUseDefaultField = env->GetFieldID(cls, "nonRootUseDefault", "Z");
     auto umountModulesField = env->GetFieldID(cls, "umountModules", "Z");
@@ -208,7 +189,7 @@ Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, ji
         env->SetIntField(obj, gidField, profile.rp_config.profile.gid);
 
         jobject groupList = env->GetObjectField(obj, groupsField);
-        int groupCount = static_cast<int>(profile.rp_config.profile.groups_count);
+        int groupCount = profile.rp_config.profile.groups_count;
         if (groupCount > KSU_MAX_GROUPS) {
             LOGD("kernel group count too large: %d???", groupCount);
             groupCount = KSU_MAX_GROUPS;
@@ -226,7 +207,6 @@ Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, ji
                 env->NewStringUTF(profile.rp_config.profile.selinux_domain));
         env->SetIntField(obj, namespacesField, profile.rp_config.profile.namespaces);
         env->SetBooleanField(obj, allowSuField, profile.allow_su);
-        env->SetLongField(obj, flagsField, (jlong) profile.rp_config.profile.flags);
     } else {
         env->SetBooleanField(obj, nonRootUseDefaultField,
                 (jboolean) profile.nrp_config.use_default);
@@ -238,8 +218,8 @@ Java_com_sukisu_nova_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, ji
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject profile) {
-    auto cls = env->FindClass("com/sukisu/nova/Natives$Profile");
+Java_me_weishu_kernelsu_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject profile) {
+    auto cls = env->FindClass("me/weishu/kernelsu/Natives$Profile");
 
     auto keyField = env->GetFieldID(cls, "name", "Ljava/lang/String;");
     auto currentUidField = env->GetFieldID(cls, "currentUid", "I");
@@ -254,7 +234,6 @@ Java_com_sukisu_nova_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject p
     auto capabilitiesField = env->GetFieldID(cls, "capabilities", "Ljava/util/List;");
     auto domainField = env->GetFieldID(cls, "context", "Ljava/lang/String;");
     auto namespacesField = env->GetFieldID(cls, "namespace", "I");
-    jfieldID flagsField = env->GetFieldID(cls, "flags", "J");
 
     auto nonRootUseDefaultField = env->GetFieldID(cls, "nonRootUseDefault", "Z");
     auto umountModulesField = env->GetFieldID(cls, "umountModules", "Z");
@@ -316,8 +295,6 @@ Java_com_sukisu_nova_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject p
         env->ReleaseStringUTFChars((jstring) domain, cdomain);
 
         p.rp_config.profile.namespaces = env->GetIntField(profile, namespacesField);
-
-        p.rp_config.profile.flags = env->GetLongField(profile, flagsField);
     } else {
         p.nrp_config.use_default = env->GetBooleanField(profile, nonRootUseDefaultField);
         p.nrp_config.profile.umount_modules = umountModules;
@@ -327,71 +304,47 @@ Java_com_sukisu_nova_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject p
 }
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_uidShouldUmount(JNIEnv *env, jobject thiz, jint uid) {
+Java_me_weishu_kernelsu_Natives_uidShouldUmount(JNIEnv *env, jobject thiz, jint uid) {
     return uid_should_umount(uid);
 }
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isSuEnabled(JNIEnv *env, jobject thiz) {
+Java_me_weishu_kernelsu_Natives_isSuEnabled(JNIEnv *env, jobject thiz) {
     return is_su_enabled();
 }
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_setSuEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+Java_me_weishu_kernelsu_Natives_setSuEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
     return set_su_enabled(enabled);
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isKernelUmountEnabled(JNIEnv *env, jobject thiz) {
+Java_me_weishu_kernelsu_Natives_isKernelUmountEnabled(JNIEnv *env, jobject thiz) {
     return is_kernel_umount_enabled();
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_setKernelUmountEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+Java_me_weishu_kernelsu_Natives_setKernelUmountEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
     return set_kernel_umount_enabled(enabled);
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isSelinuxHideEnabled(JNIEnv *env, jobject thiz) {
+Java_me_weishu_kernelsu_Natives_isSelinuxHideEnabled(JNIEnv *env, jobject thiz) {
     return is_selinux_hide_enabled();
 }
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_setSelinuxHideEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+Java_me_weishu_kernelsu_Natives_setSelinuxHideEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
     return set_selinux_hide_enabled(enabled);
 }
 
 extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isMountHideEnabled(JNIEnv *env, jobject thiz) {
-    return is_mount_hide_enabled();
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_sukisu_nova_Natives_setMountHideEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
-    return set_mount_hide_enabled(enabled);
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isAvcSpoofEnabled(JNIEnv *env, jobject thiz) {
-    return is_avc_spoof_enabled();
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_setAvcSpoofEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
-    return set_avc_spoof_enabled(enabled) == 0;
-}
-
-extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_sukisu_nova_Natives_getUserName(JNIEnv *env, jobject thiz, jint uid) {
+Java_me_weishu_kernelsu_Natives_getUserName(JNIEnv *env, jobject thiz, jint uid) {
     struct passwd *pw = getpwuid((uid_t) uid);
     if (pw && pw->pw_name && pw->pw_name[0] != '\0') {
         return env->NewStringUTF(pw->pw_name);
@@ -436,7 +389,7 @@ int fork_dont_care_and_exec_ksud(const char *path, const char *pkg) {
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_sukisu_nova_magica_AppZygotePreload_forkDontCareAndExecKsud(JNIEnv *env, jclass clazz,
+Java_me_weishu_kernelsu_magica_AppZygotePreload_forkDontCareAndExecKsud(JNIEnv *env, jclass clazz,
                                                                         jstring ksud_path, jstring pkg_name) {
     auto path = env->GetStringUTFChars(ksud_path, nullptr);
     auto pkg = env->GetStringUTFChars(pkg_name, nullptr);
@@ -444,25 +397,4 @@ Java_com_sukisu_nova_magica_AppZygotePreload_forkDontCareAndExecKsud(JNIEnv *env
     fork_dont_care_and_exec_ksud(path, pkg);
     env->ReleaseStringUTFChars(ksud_path, path);
     env->ReleaseStringUTFChars(pkg_name, pkg);
-}
-
-// Custom
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_com_sukisu_nova_Natives_getFullVersion(JNIEnv *env, jobject) {
-    char buff[255] = {};
-    if (get_full_version(buff)) {
-        return env->NewStringUTF(buff);
-    }
-    return nullptr;
-}
-
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_com_sukisu_nova_Natives_getHookType(JNIEnv *env, jobject) {
-    char hook_type[32] = {};
-    if (get_hook_type(hook_type)) {
-        return env->NewStringUTF(hook_type);
-    }
-    return nullptr;
 }

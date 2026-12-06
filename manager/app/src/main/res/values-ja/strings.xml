@@ -4,7 +4,7 @@
     <string name="home_not_installed">未インストール</string>
     <string name="home_click_to_install">タップしてインストール</string>
     <string name="home_working">動作中</string>
-    <string name="home_working_version">バージョン: %s</string>
+    <string name="home_working_version">バージョン: %d</string>
     <string name="home_unsupported">非対応</string>
     <string name="home_unsupported_reason">Nyx は現在 GKI カーネルのみをサポートしています。ただし、GKI デバイス向けにイメージにパッチを適用することは可能です。</string>
     <string name="home_kernel">カーネル</string>
@@ -41,9 +41,9 @@
     <string name="safe_mode">セーフモード</string>
     <string name="reboot_to_apply">再起動すると有効化されます</string>
     <string name="module_magisk_conflict">モジュールが Magisk との競合により利用できません!</string>
-    <string name="home_learn_kernelsu">Nyx について</string>
-    <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
-    <string name="home_click_to_learn_kernelsu">Nyx のインストール方法やモジュールの使い方はこちら</string>
+    <string name="home_learn_Nyx">Nyx について</string>
+    <string name="home_learn_Nyx_url">https://Nyx.org/ja_JP/guide/what-is-Nyx.html</string>
+    <string name="home_click_to_learn_Nyx">Nyx のインストール方法やモジュールの使い方はこちら</string>
     <string name="home_support_title">支援する</string>
     <string name="home_support_content">Nyx はこれからもずっと無料でオープンソースです。寄付をして頂くことで、開発を支援していただけます。</string>
     <string name="about_source_code"><![CDATA[%1$s でソースコードを表示<br/>%2$s チャンネルに参加]]></string>
@@ -74,11 +74,7 @@
     <string name="profile_umount_modules_summary">このオプションを有効にすると、Nyx はこのアプリのモジュールによって変更されたファイルを復元できるようになります。</string>
     <string name="settings_umount_modules_default">デフォルトでモジュールをアンマウントする</string>
     <string name="settings_umount_modules_default_summary">アプリプロファイルの「モジュールのアンマウント」の共通のデフォルト値です。 有効にすると、プロファイルセットを持たないアプリのシステムに対するすべてのモジュールの変更が削除されます。</string>
-    <string name="home_lkm_update_available">内蔵 LKM の新しいバージョンが利用可能です。タップして更新します。</string>
-    <string name="home_lkm_custom">カスタム</string>
-    <string name="require_manager_version">マネージャーの更新が必要です。</string>
-    <string name="require_kernel_version">カーネルの更新が必要です。タップしてインストールします。</string>
-    <string name="require_kernel_version_gki">カーネルの更新が必要です。</string>
+    <string name="require_kernel_version">現在の Nyx バージョン %1$d はマネージャーが適切に機能するには低すぎます。 バージョン %2$d 以降にアップグレードしてください！</string>
     <string name="module_changelog">変更履歴</string>
     <string name="app_profile_template_import_success">インポート成功</string>
     <string name="app_profile_export_to_clipboard">クリップボードからエクスポート</string>
@@ -111,12 +107,7 @@
     <string name="install_inactive_slot">非アクティブなスロットにインストール (OTA 後)</string>
     <string name="install_inactive_slot_warning">再起動後、デバイスは**強制的に**、現在非アクティブなスロットから起動します。\nこのオプションは、OTA が完了した後にのみ使用してください。\n続行しますか？</string>
     <string name="direct_install">直接インストール (推奨)</string>
-    <string name="select_file">パッチするファイルを選択</string>
-    <string name="download_file">パッチするファイルをダウンロード</string>
-    <string name="download_dialog_title">イメージ URL を入力</string>
-    <string name="download_dialog_msg">完全な OTA イメージまたはファクトリーイメージ</string>
-    <string name="download_no_boot_partition">イメージに boot、init_boot、vendor_boot パーティションが見つかりません</string>
-    <string name="download_probe_failed">イメージの検査に失敗しました: %1$s</string>
+    <string name="select_file">ファイルを選択してください</string>
     <string name="settings_uninstall_permanent">完全にアンインストールする</string>
     <string name="settings_restore_stock_image">ストックイメージを復元</string>
     <string name="settings_uninstall_temporary">一時的にアンインストールする</string>
@@ -152,6 +143,7 @@
     <string name="module_repos_sort_name">名前（A→Z）</string>
     <string name="module_repos_source_code">ソースコード</string>
     <string name="metamodule_uninstall_confirm">モジュール %s をアンインストールしてもよろしいですか? この操作はすべてのモジュールに影響し、メタモジュールによって提供される特定の機能 (マウントなど) は動作しなくなります。</string>
+    <string name="home_gki_warning">バージョン 3.0.0 以降、GKI ワークモードはテスト環境でのみ使用されます。日常的な使用には推奨されません。また、イメージファイルの提供も停止されます。</string>
     <string name="app_profile_affects_following_apps">以下のアプリに影響します</string>
     <string name="install_select_partition">パーティションを選択</string>
     <string name="feature_status_unsupported_summary">カーネルはこの機能をサポートしていません</string>
@@ -207,9 +199,4 @@
     <string name="color_amber">アンバー</string>
     <string name="color_blue_grey">ブルーグレー</string>
     <string name="color_sakura">桜</string>
-    <string name="profile_flags_desc_no_new_privs">この root プロファイルのコンテキスト内で、Nyx を介したさらなる権限昇格を防止します。</string>
-    <string name="install_force_backup">純正イメージとしてバックアップ</string>
-    <string name="install_force_backup_summary">選択した boot イメージが純正イメージであることを確認してください</string>
-    <string name="settings_check_ci_update">CI バージョンの更新を確認する</string>
-    <string name="settings_check_ci_update_summary">ホーム画面で main ブランチの CI ビルドを確認し、新しいバージョンがある場合に通知します。</string>
 </resources>
