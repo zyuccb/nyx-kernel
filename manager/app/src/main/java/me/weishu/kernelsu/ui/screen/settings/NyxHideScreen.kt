@@ -62,6 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import me.weishu.kernelsu.ui.LocalUiMode
+import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import top.yukonga.miuix.kmp.basic.Card
@@ -78,6 +80,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 fun NyxHideScreen() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
+    NyxMiuixScope {
     Scaffold(
         topBar = {
             SmallTopAppBar(
@@ -388,5 +391,18 @@ fun NyxReportScreen(title: String, content: String) {
         ) {
             Text(content)
         }
+    }
+    }
+}
+
+@Composable
+private fun NyxMiuixScope(content: @Composable () -> Unit) {
+    if (LocalUiMode.current == UiMode.Miuix) {
+        content()
+    } else {
+        me.weishu.kernelsu.ui.theme.MiuixKernelSUTheme(
+            appSettings = me.weishu.kernelsu.ui.theme.ThemeController.getAppSettings(LocalContext.current),
+            content = content,
+        )
     }
 }
