@@ -616,7 +616,6 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
             },
             onCheckedChange = { persist = it; persistHiding(context, it) },
         )
-        }
 
         val modulePicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
