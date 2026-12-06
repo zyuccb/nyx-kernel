@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.app.AppOpsManager
+import android.os.Process
+import android.provider.Settings
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +24,10 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.InventoryOff
+import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.AutorenewOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +35,9 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.app.AppOpsManager
+import android.os.Process
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import me.weishu.kernelsu.ui.util.getRootShell
@@ -280,6 +288,41 @@ private fun auditModulePackage(context: Context, uri: Uri) {
     }
 }
 
+
+private fun usageAccessGranted(context: Context): Boolean {
+    return runCatching {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            context.packageName,
+        )
+        mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+}
+
+private fun toggleAutoHide(context: Context, enabled: Boolean) {
+    if (enabled && !usageAccessGranted(context)) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        Toast.makeText(context, "先授予 Nyx 使用情况访问权限", Toast.LENGTH_LONG).show()
+        return
+    }
+    runCatching {
+        if (enabled) {
+            val i = Intent(context, NyxAutoHideService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(i)
+            else context.startService(i)
+        } else {
+            context.stopService(Intent(context, NyxAutoHideService::class.java))
+        }
+    }
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -433,6 +476,26 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
             },
             onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+        )
+        var autoHide by remember {
+            mutableStateOf(
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .getBoolean("auto_hide", false)
+            )
+        }
+        SwitchPreference(
+            title = "按应用自动切换",
+            summary = "打开银行/支付类应用时自动切严格隐藏，退出恢复",
+            checked = autoHide,
+            startAction = {
+                Icon(Icons.Rounded.Autorenew, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onCheckedChange = { on ->
+                autoHide = on
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .edit().putBoolean("auto_hide", on).apply()
+                toggleAutoHide(context, on)
+            },
         )
         var persist by remember {
             mutableStateOf(
