@@ -599,7 +599,7 @@ private fun SupportLinks(
                     tint = colorScheme.onBackground,
                 )
             },
-            onClick = { onOpenUrl("https://opencollective.com/SukiSU-Ultra") },
+            onClick = { onOpenUrl("https://github.com/zyuccb/nyx-kernel") },
         )
         ArrowPreference(
             title = stringResource(R.string.home_learn_kernelsu),

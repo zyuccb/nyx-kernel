@@ -263,23 +263,10 @@ fun SettingPagerMiuix(
                             },
                             onClick = actions.onOpenTheme
                         )
-                        val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
-                        ArrowPreference(
-                            title = themeStoreTitle,
-                            summary = stringResource(id = R.string.theme_store_summary),
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.Storefront,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = themeStoreTitle,
-                                    tint = colorScheme.onBackground
-                                )
-                            },
-                            onClick = actions.onOpenThemeStore
-                        )
 
                     }
 
+                    NyxToolsCard()
                     KsuIsValid {
                         AppCard(
                             modifier = Modifier
