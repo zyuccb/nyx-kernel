@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.KernelVersion
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.screen.settings.NyxDetectEntryMiuix
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopupMiuix
@@ -152,6 +153,7 @@ fun HomePagerMiuix(
                         InfoCard(systemInfo = state.systemInfo)
                         DonateCard(onOpenUrl = actions.onOpenUrl)
                         LearnMoreCard(onOpenUrl = actions.onOpenUrl)
+            NyxDetectEntryMiuix()
                     }
                     Spacer(Modifier.height(bottomInnerPadding))
                 }

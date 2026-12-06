@@ -81,6 +81,7 @@ import me.weishu.kernelsu.ui.screen.module.ModulePager
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoDetailScreen
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoScreen
 import me.weishu.kernelsu.ui.screen.settings.NyxHideScreen
+import me.weishu.kernelsu.ui.screen.settings.NyxDetectScreen
 import me.weishu.kernelsu.ui.screen.settings.NyxReportScreen
 import me.weishu.kernelsu.ui.screen.settings.SettingPager
 import me.weishu.kernelsu.ui.screen.sulog.SulogScreen
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.About> { AboutScreen() }
                                 entry<Route.NyxHide> { NyxHideScreen() }
                                 entry<Route.NyxReport> { key -> NyxReportScreen(key.title, key.content) }
+                                entry<Route.NyxDetect> { NyxDetectScreen() }
                                 entry<Route.Sulog> { SulogScreen() }
                                 entry<Route.ColorPalette> { ColorPaletteScreen() }
                                 entry<Route.AppProfileTemplate> { AppProfileTemplateScreen() }

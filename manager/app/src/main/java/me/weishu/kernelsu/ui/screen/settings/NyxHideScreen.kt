@@ -69,7 +69,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
-private fun NyxMiuixScope(content: @Composable () -> Unit) {
+internal fun NyxMiuixScope(content: @Composable () -> Unit) {
     if (LocalUiMode.current == UiMode.Miuix) {
         content()
     } else {
