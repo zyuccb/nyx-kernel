@@ -21,9 +21,9 @@ class TemplateRepositoryImpl : TemplateRepository {
     }
 
     private val builtinTemplates = listOf(
-        "nyx-bank" to """{"id":"nyx-bank","name":"\u94f6\u884c\u4f2a\u88c5","description":"\u6539\u5185\u6838\u7248\u672c\u53f7\u3001\u6e05\u6b8b\u7559\u3001\u9690\u85cf\u6302\u8f7d\u4e0e AVC \u65e5\u5fd7","author":"Nyx","local":true}""",
-        "nyx-game" to """{"id":"nyx-game","name":"\u6e38\u620f\u4f2a\u88c5","description":"\u4ec5\u505a\u5fc5\u8981\u9690\u85cf\uff0c\u4fdd\u8bc1\u6027\u80fd","author":"Nyx","local":true}""",
-        "nyx-daily" to """{"id":"nyx-daily","name":"\u65e5\u5e38\u4f2a\u88c5","description":"\u57fa\u7840\u6e05\u7406\uff0c\u6700\u7a33","author":"Nyx","local":true}"""
+        "nyx-bank" to """{"id":"nyx-bank","name":"银行伪装","description":"改内核版本号、清残留、隐藏挂载与 AVC 日志","author":"Nyx","local":true}""",
+        "nyx-game" to """{"id":"nyx-game","name":"游戏伪装","description":"仅做必要隐藏，保证性能","author":"Nyx","local":true}""",
+        "nyx-daily" to """{"id":"nyx-daily","name":"日常伪装","description":"基础清理，最稳","author":"Nyx","local":true}"""
     )
 
     override suspend fun getTemplates(sync: Boolean): Result<List<TemplateInfo>> = withContext(Dispatchers.IO) {
