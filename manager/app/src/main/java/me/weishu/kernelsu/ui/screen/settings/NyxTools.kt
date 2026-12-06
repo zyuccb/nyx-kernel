@@ -20,13 +20,18 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.InventoryOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import me.weishu.kernelsu.ui.util.getRootShell
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.material.icons.rounded.WbSunny
@@ -225,6 +230,56 @@ private fun setLauncherVisible(context: Context, visible: Boolean) {
         .edit().putBoolean("launcher_hidden", !visible).apply()
 }
 
+
+private fun auditModulePackage(context: Context, uri: Uri) {
+    thread {
+        val sb = StringBuilder("Nyx 模块包体检\n")
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                java.util.zip.ZipInputStream(input).use { zip ->
+                    var entry = zip.nextEntry
+                    var files = 0
+                    var hasUpdateBinary = false
+                    var prop = ""
+                    val scripts = ArrayList<String>()
+                    while (entry != null) {
+                        val name = entry.name
+                        files++
+                        if (name.endsWith("update-binary")) hasUpdateBinary = true
+                        if (name == "module.prop") {
+                            prop = zip.readBytes().toString(Charsets.UTF_8)
+                        }
+                        if (name == "service.sh" || name == "post-fs-data.sh" || name.endsWith(".sh")) {
+                            scripts.add(name)
+                        }
+                        entry = zip.nextEntry
+                    }
+                    sb.appendLine("- 文件数：" + files)
+                    sb.appendLine("- 安装脚本：" + if (hasUpdateBinary) "有" else "无（不是标准模块包）")
+                    if (prop.isNotBlank()) {
+                        prop.lineSequence().forEach { line ->
+                            if (line.startsWith("name=") || line.startsWith("version=") || line.startsWith("id=")) {
+                                sb.appendLine("- " + line)
+                            }
+                        }
+                    } else {
+                        sb.appendLine("- module.prop：缺失")
+                    }
+                    sb.appendLine("- 开机脚本：" + if (scripts.isEmpty()) "无" else scripts.joinToString())
+                    sb.appendLine(if (hasUpdateBinary && scripts.isEmpty()) "结论：静态模块，风险低" else if (scripts.isNotEmpty()) "结论：含开机脚本，安装前建议看内容" else "结论：不是有效的模块包")
+                }
+            }
+        }.onFailure { sb.appendLine("- 解析失败：" + it.message) }
+        runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("nyx-module", sb.toString()))
+        }
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(context, "体检完成，报告已复制", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -367,6 +422,17 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
             },
             onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
+        )
+        val modulePicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri -> if (uri != null) auditModulePackage(context, uri) }
+        ArrowPreference(
+            title = "模块包体检",
+            summary = "安装前检查 zip：脚本、文件数、module.prop",
+            startAction = {
+                Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
         )
         var persist by remember {
             mutableStateOf(
