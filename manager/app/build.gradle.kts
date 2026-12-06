@@ -57,6 +57,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            keepDebugSymbols += listOf("**/libksud.so")
+        }
         dex {
             useLegacyPackaging = true
         }
