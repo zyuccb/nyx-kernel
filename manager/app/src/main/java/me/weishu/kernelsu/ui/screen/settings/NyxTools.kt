@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
@@ -318,6 +319,54 @@ private fun toggleAutoHide(context: Context, enabled: Boolean) {
     }
 }
 
+
+private fun authorizeCurrentManager(context: Context) {
+    thread {
+        runCatching {
+            val pm = context.packageManager
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val cert = info.signingInfo!!.apkContentsSigners[0].toByteArray()
+            val size = cert.size
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(cert).joinToString("") { b -> "%02x".format(b) }
+            execKsud("manager add " + context.packageName + " " + size + " " + hash)
+            android.os.Handler(context.mainLooper).post {
+                Toast.makeText(context, "已授权当前管理器：$size / ${hash.take(12)}…", Toast.LENGTH_LONG).show()
+            }
+        }.onFailure {
+            android.os.Handler(context.mainLooper).post {
+                Toast.makeText(context, "授权失败：需要内核支持动态管理器", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+private fun listManagers(context: Context) {
+    thread {
+        val sb = StringBuilder("Nyx 动态管理器\n")
+        runCatching {
+            val shell = getRootShell()
+            shell.newJob().add(getKsuDaemonPath() + " manager list").to(sb, null).exec()
+        }
+        runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("nyx-managers", sb.toString()))
+        }
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(context, "已授权列表已复制", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
+    thread {
+        execKsud("manager set-enabled " + if (enabled) "true" else "false")
+        android.os.Handler(context.mainLooper).post {
+            Toast.makeText(context, if (enabled) "动态管理器已启用" else "动态管理器已关闭", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 private fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
     thread {
         val ok = runCatching {
@@ -491,6 +540,42 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                     .edit().putBoolean("auto_hide", on).apply()
                 toggleAutoHide(context, on)
             },
+        )
+        var dynMgr by remember {
+            mutableStateOf(
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .getBoolean("dynamic_manager", false)
+            )
+        }
+        SwitchPreference(
+            title = "动态管理器",
+            summary = "不再把管理器签名写死在内核，开机后由 ksud 动态授权",
+            checked = dynMgr,
+            startAction = {
+                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onCheckedChange = { on ->
+                dynMgr = on
+                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
+                    .edit().putBoolean("dynamic_manager", on).apply()
+                setDynamicManagerEnabled(context, on)
+            },
+        )
+        ArrowPreference(
+            title = "授权当前管理器",
+            summary = "读取本机签名（大小 + SHA-256）写入内核授权表",
+            startAction = {
+                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { authorizeCurrentManager(context) },
+        )
+        ArrowPreference(
+            title = "查看已授权管理器",
+            summary = "列出动态管理器列表并复制",
+            startAction = {
+                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            },
+            onClick = { listManagers(context) },
         )
         var persist by remember {
             mutableStateOf(
