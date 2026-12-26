@@ -48,6 +48,7 @@ import me.weishu.kernelsu.data.nyx.NYX_RECOVERY_DIAL_CODE
 import me.weishu.kernelsu.data.nyx.NyxLauncherManager
 import me.weishu.kernelsu.data.nyx.SelfCheckSeverity
 import me.weishu.kernelsu.data.nyx.displayName
+import me.weishu.kernelsu.data.nyx.localTriggerDetectors
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
