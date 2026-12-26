@@ -264,8 +264,15 @@ class SettingsViewModel(
     fun setSelinuxHideEnabled(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             val status = repo.setSelinuxHideEnabled(enabled)
-            repo.execKsudFeatureSave()
-            _uiState.update { it.copy(isSelinuxHideEnabled = enabled) }
+            // Persist the feature config only after the kernel accepted the change (0) or asked
+            // for a reboot (EAGAIN). Never save/display a value the kernel rejected.
+            if (status == 0 || status == -OsConstants.EAGAIN) {
+                repo.execKsudFeatureSave()
+            }
+            // Always read the real state back: a failed set (e.g. NOT_SUPPORTED / EINVAL) must not
+            // leave the switch showing the value the user requested.
+            val actual = runCatching { repo.isSelinuxHideEnabled() }.getOrDefault(false)
+            _uiState.update { it.copy(isSelinuxHideEnabled = actual) }
             when (status) {
                 0 -> {}
                 -OsConstants.EAGAIN -> {

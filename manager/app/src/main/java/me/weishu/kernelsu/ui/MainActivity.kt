@@ -77,14 +77,10 @@ import me.weishu.kernelsu.ui.screen.flash.FlashIt
 import me.weishu.kernelsu.ui.screen.flash.FlashScreen
 import me.weishu.kernelsu.ui.screen.home.HomePager
 import me.weishu.kernelsu.ui.screen.install.InstallScreen
+import me.weishu.kernelsu.ui.screen.privacy.PrivacyCenterScreen
 import me.weishu.kernelsu.ui.screen.module.ModulePager
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoDetailScreen
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoScreen
-import me.weishu.kernelsu.ui.screen.settings.NyxHideScreen
-import me.weishu.kernelsu.ui.screen.settings.NyxAppPolicyScreen
-import me.weishu.kernelsu.ui.screen.settings.NyxDetectPager
-import me.weishu.kernelsu.ui.screen.settings.NyxDetectScreen
-import me.weishu.kernelsu.ui.screen.settings.NyxReportScreen
 import me.weishu.kernelsu.ui.screen.settings.SettingPager
 import me.weishu.kernelsu.ui.screen.sulog.SulogScreen
 import me.weishu.kernelsu.ui.screen.superuser.SuperUserPager
@@ -97,7 +93,6 @@ import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBarBlur
 import me.weishu.kernelsu.ui.util.LocalSnackbarHost
 import me.weishu.kernelsu.ui.util.getFileName
-import me.weishu.kernelsu.ui.util.install
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.rememberContentReady
 import me.weishu.kernelsu.ui.util.rootAvailable
@@ -116,8 +111,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val isManager = true
-        if (isManager && !Natives.requireNewKernel()) install()
+        // Never auto-install bundled ksud on startup. Starting the app must not
+        // overwrite the shared /data/adb/ksud used by other managers/boot scripts.
+        val isManager = Natives.isManager
 
         setContent {
             val viewModel = viewModel<MainActivityViewModel>()
@@ -196,10 +192,7 @@ class MainActivity : ComponentActivity() {
                             entryProvider = entryProvider {
                                 entry<Route.Main> { mainScreenEntry() }
                                 entry<Route.About> { AboutScreen() }
-                                entry<Route.NyxHide> { NyxHideScreen() }
-                                entry<Route.NyxReport> { key -> NyxReportScreen(key.title, key.content) }
-                                entry<Route.NyxDetect> { NyxDetectScreen() }
-                                entry<Route.NyxPolicy> { NyxAppPolicyScreen() }
+                                entry<Route.Privacy> { PrivacyCenterScreen() }
                                 entry<Route.Sulog> { SulogScreen() }
                                 entry<Route.ColorPalette> { ColorPaletteScreen() }
                                 entry<Route.AppProfileTemplate> { AppProfileTemplateScreen() }
@@ -293,8 +286,7 @@ fun MainScreen(
                         0 -> if (isCurrentPage || contentReady) HomePager(navController, bottomInnerPadding, isCurrentPage)
                         1 -> if (isCurrentPage || contentReady) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
                         2 -> if (isCurrentPage || contentReady) ModulePager(bottomInnerPadding, isCurrentPage)
-                        3 -> if (isCurrentPage || contentReady) NyxDetectPager(bottomInnerPadding)
-                        4 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
+                        3 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
                     }
                 }
             }

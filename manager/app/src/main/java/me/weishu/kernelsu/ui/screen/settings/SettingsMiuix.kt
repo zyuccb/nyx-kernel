@@ -45,6 +45,8 @@ import me.weishu.kernelsu.ui.component.KsuIsValid
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.component.miuix.SendLogDialog
 import me.weishu.kernelsu.ui.component.uninstalldialog.UninstallDialog
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
@@ -72,6 +74,7 @@ fun SettingPagerMiuix(
     bottomInnerPadding: Dp,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val navigator = LocalNavigator.current
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
@@ -398,7 +401,25 @@ fun SettingPagerMiuix(
                         }
                     }
 
-                    NyxPresetCard()
+                    Card(
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        ArrowPreference(
+                            title = "隐私中心",
+                            summary = "应用锁与诱饵 · 保险箱 · 限时 root · 文件隐藏 · 时间线",
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Policy,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = "隐私中心",
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            onClick = { navigator.push(Route.Privacy) }
+                        )
+                    }
                     Card(
                         modifier = Modifier
                             .padding(vertical = 12.dp)

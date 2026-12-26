@@ -158,9 +158,9 @@ fun SettingPagerMaterial(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 content = listOf {
                     SegmentedListItem(
-                        onClick = { navigator.push(Route.NyxHide) },
-                        headlineContent = { Text("隐藏与反检测") },
-                        supportingContent = { Text("体检 / 一键隐身 / 指纹 / 路径 / 动态管理器") },
+                        onClick = { navigator.push(Route.Privacy) },
+                        headlineContent = { Text("隐私中心") },
+                        supportingContent = { Text("应用锁与诱饵 · 保险箱 · 限时 root · 文件隐藏 · 时间线") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

@@ -2,7 +2,6 @@ package me.weishu.kernelsu.ui.component.bottombar
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.ui.Alignment
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -133,6 +132,5 @@ enum class BottomBarDestination(
     Home(R.string.home, Icons.Rounded.Cottage),
     SuperUser(R.string.superuser, Icons.Rounded.Security),
     Module(R.string.module, Icons.Rounded.Extension),
-    Detect(R.string.nyx_detect, Icons.Rounded.HealthAndSafety),
     Setting(R.string.settings, Icons.Rounded.Settings)
 }

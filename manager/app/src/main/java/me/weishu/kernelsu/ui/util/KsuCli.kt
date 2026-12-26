@@ -103,9 +103,20 @@ fun execKsud(args: String, newShell: Boolean = false): Boolean {
 
 suspend fun getFeatureStatus(feature: String): String = withContext(Dispatchers.IO) {
     val shell = getRootShell()
-    val out = shell.newJob()
-        .add("${getKsuDaemonPath()} feature check $feature").to(ArrayList<String>(), null).exec().out
-    out.firstOrNull()?.trim().orEmpty()
+    // Capture stderr and exit state: `feature check` fails with EINVAL on kernels that do not
+    // support the feature. Only an explicit `supported`/`managed` may be treated as available.
+    val result = shell.newJob()
+        .add("${getKsuDaemonPath()} feature check $feature 2>&1")
+        .to(ArrayList<String>(), null).exec()
+    val line = result.out.asSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        ?.lowercase().orEmpty()
+    when {
+        !result.isSuccess -> "unsupported"
+        line == "supported" -> "supported"
+        line == "managed" -> "managed"
+        line == "unsupported" -> "unsupported"
+        else -> "unsupported"
+    }
 }
 
 suspend fun getFeaturePersistValue(feature: String): Long? = withContext(Dispatchers.IO) {

@@ -42,11 +42,7 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
-    data object NyxHide : Route
-
-    @Parcelize
-    @Serializable
-    data class NyxReport(val title: String, val content: String) : Route
+    data object Privacy : Route
 
     @Parcelize
     @Serializable
@@ -91,11 +87,4 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data class ExecuteModuleAction(val moduleId: String, val fromShortcut: Boolean = false) : Route
 
-    @Parcelize
-    @Serializable
-    data object NyxDetect : Route
-
-    @Parcelize
-    @Serializable
-    data object NyxPolicy : Route
 }
