@@ -38660,6 +38660,7 @@ index 59fa20b..dfd6549 100644
  	BUG_ON(!tclass || tclass >= ARRAY_SIZE(secclass_map));
  	audit_log_format(ab, " tclass=%s", secclass_map[tclass-1].name);
  }
+diff --git a/arch/arm64/kernel/hwconf_manager.c b/arch/arm64/kernel/hwconf_manager.c
 --- a/arch/arm64/kernel/hwconf_manager.c
 +++ b/arch/arm64/kernel/hwconf_manager.c
 @@ -210,7 +210,7 @@
@@ -38671,6 +38672,7 @@ index 59fa20b..dfd6549 100644
  {
  	int offset = 0;
  	memset(print_buf, 0, PAGE_SIZE);
+diff --git a/kernel/gen_kheaders.sh b/kernel/gen_kheaders.sh
 --- a/kernel/gen_kheaders.sh
 +++ b/kernel/gen_kheaders.sh
 @@ -8,7 +8,7 @@
