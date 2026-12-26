@@ -56,7 +56,7 @@ const val NYX_RECOVERY_DIAL_CODE = "*#*#6969#*#*"
 object NyxBootSafety {
     const val STATUS = "BLOCKED"
     const val SUCCESS_MARKER = false
-    const val FAILURE_COUNT: Int? = null
+    val FAILURE_COUNT: Int? = null
     const val AUTO_DISABLE = false
     const val SUMMARY = "未实现/受阻（BLOCKED）：无安全的早期持久启动计数载体；当前只有手动救援入口"
 }

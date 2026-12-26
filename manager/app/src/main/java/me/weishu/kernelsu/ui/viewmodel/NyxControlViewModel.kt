@@ -126,7 +126,7 @@ class NyxControlViewModel : ViewModel() {
         }
     }
 
-    private fun refreshRuntimeInternal() {
+    private suspend fun refreshRuntimeInternal() {
         val config = _ui.value.config
         val runtime = runCatching { repo.probeRuntime(config.detectors) }.getOrElse { error ->
             _ui.update { it.copy(error = "运行时探测失败：${error.message ?: error.javaClass.simpleName}") }

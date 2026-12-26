@@ -265,7 +265,7 @@ class PrivacyRepository(context: Context) {
         val statusTrue = status.output.lineSequence().any { it.trim().equals("true", ignoreCase = true) }
         val ver = parseVersion(version.output)
         val hasSusPath = features.output.contains("CONFIG_KSU_SUSFS_SUS_PATH")
-        val versionOk = ver != null && ver >= Triple(2, 4, 0)
+        val versionOk = ver != null && versionAtLeast(ver, 2, 4, 0)
         val available = status.ok && statusTrue && hasSusPath && versionOk
         val reason = when {
             !status.ok -> "susfs status 不可用: ${status.output.ifEmpty { "无输出" }}"
@@ -281,6 +281,11 @@ class PrivacyRepository(context: Context) {
             features = features.output,
             reason = reason,
         )
+    }
+
+    private fun versionAtLeast(version: Triple<Int, Int, Int>, major: Int, minor: Int, patch: Int): Boolean {
+        return version.first > major ||
+            (version.first == major && (version.second > minor || (version.second == minor && version.third >= patch)))
     }
 
     private fun parseVersion(text: String): Triple<Int, Int, Int>? {

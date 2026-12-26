@@ -54,6 +54,8 @@ import me.weishu.kernelsu.data.nyx.LauncherMode
 import me.weishu.kernelsu.data.nyx.NyxRepository
 import me.weishu.kernelsu.data.nyx.NyxStore
 import me.weishu.kernelsu.data.nyx.SelfCheckFix
+import me.weishu.kernelsu.data.nyx.defaultDetectors
+import me.weishu.kernelsu.data.nyx.displayName
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
@@ -158,7 +160,7 @@ private fun NyxControlContent() {
 
             // ---- 检测器 + 春秋触发 ----
             SectionCard("检测器监测与自动降级（默认仅春秋）") {
-                Text("默认检测器：${NyxStore.defaultDetectorsText()}", style = MaterialTheme.typography.bodySmall)
+                Text("默认检测器：${defaultDetectors().joinToString("、") { it.label.ifBlank { it.packageName } }}", style = MaterialTheme.typography.bodySmall)
                 Text("默认范围仅春秋 Native Check；额外检测器属于用户显式扩展（配置上限 32，当前此页不做检测器增删）。", style = MaterialTheme.typography.bodySmall)
                 val detectors = state.runtime?.detectors.orEmpty()
                 if (detectors.isEmpty()) {

@@ -5,6 +5,7 @@ compose-bom = "2026.04.01"
 lifecycle = "2.10.0"
 activity-compose = "1.13.0"
 kotlinx-coroutines = "1.10.2"
+kotlinx-serialization = "1.11.0"
 navigation3 = "1.1.1"
 navigationevent = "1.1.0"
 commonmark = "0.28.0"
@@ -55,6 +56,7 @@ com-github-topjohnwu-libsu-io = { group = "com.github.topjohnwu.libsu", name = "
 dev-rikka-rikkax-parcelablelist = { module = "dev.rikka.rikkax.parcelablelist:parcelablelist", version.ref = "parcelablelist" }
 
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
