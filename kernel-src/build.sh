@@ -57,10 +57,17 @@ else
     echo "[nyx] copied kernel-src/nyx_defconfig -> $OUT/.config"
 fi
 
+# Cross prefix is required by this 4.14 kernel's clang flags block:
+# with CROSS_COMPILE empty the Makefile skips --target=aarch64-linux-gnu and
+# clang falls back to the host x86_64 target (asm-offsets.s then fails with
+# "register 'sp' unsuitable for global register variables on this target").
+CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+
 MAKE_ARGS=(
     O="$OUT"
     ARCH=arm64
     CC=clang
+    CROSS_COMPILE="$CROSS_COMPILE"
     CLANG_TRIPLE=aarch64-linux-gnu-
     LD=ld.lld
     AR=llvm-ar
@@ -85,6 +92,7 @@ KSU_EXPECTED_HASH="${KSU_EXPECTED_HASH:-7655114327dbfcac06bdf4200d7a65d63a3e4f9c
 KSU_VERSION="${KSU_VERSION:-41000}"
 
 echo "[nyx] clang: $(clang --version | head -n 1)"
+echo "[nyx] CROSS_COMPILE=$CROSS_COMPILE CLANG_TRIPLE=aarch64-linux-gnu-"
 echo "[nyx] manager identity: package=$KSU_PACKAGE_NAME size=$KSU_EXPECTED_SIZE hash=$KSU_EXPECTED_HASH"
 echo "[nyx] KSU_VERSION=$KSU_VERSION"
 

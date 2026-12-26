@@ -77,18 +77,11 @@ jobs:
               ln -sf "/usr/bin/$t-13" "$TC/$t"
             fi
           done
-          # Cross binutils (available in /usr/bin as well; mirrored for completeness).
-          for p in aarch64-linux-gnu arm-linux-gnueabi; do
-            for t in addr2line ar as c++filt dwp elfedit gprof ld ld.bfd nm objcopy \
-                     objdump ranlib readelf size strings strip; do
-              if [ -x "/usr/bin/$p-$t" ]; then
-                ln -sf "/usr/bin/$p-$t" "$TC/$p-$t"
-              fi
-            done
-          done
-          if [ -x /usr/bin/aarch64-linux-gnu-gcc ]; then
-            ln -sf /usr/bin/aarch64-linux-gnu-gcc "$TC/aarch64-linux-gnu-gcc"
-          fi
+          # Deliberately do NOT symlink the cross binutils/gcc into $TC.
+          # The 4.14 Makefile derives --gcc-toolchain from
+          # `which $(CROSS_COMPILE)elfedit`; it must resolve to /usr/bin (the real
+          # cross toolchain), not this directory. CROSS_COMPILE is passed by
+          # build.sh so clang gets --target=aarch64-linux-gnu.
           "$TC/clang" --version | head -n 2
           "$TC/ld.lld" --version | head -n 1
           ls -l "$TC" | head -n 10

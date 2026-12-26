@@ -40,6 +40,8 @@ TOOLCHAIN=/opt/kf-toolchain/bin ./kernel-src/build.sh
 
 `build.sh` 不会再次应用补丁；`TOOLCHAIN` 可指向任意 clang 13 工具链目录（默认 `/opt/kf-toolchain/bin`），产物为 `out/arch/arm64/boot/Image.gz`。
 
+> 该 4.14 内核的 `Makefile` 只有在 `CROSS_COMPILE` 非空时才会给 clang 追加 `--target=aarch64-linux-gnu`。`build.sh` 已传入 `CROSS_COMPILE=aarch64-linux-gnu-`；若编译在 `asm-offsets.s` 报 `register 'sp' unsuitable for global register variables on this target`，说明 clang 回退到了 x86_64 目标，请检查 `CROSS_COMPILE` 或交叉 binutils 安装。
+
 构建身份通过驱动 Makefile 默认值写入，`build.sh` 同时显式传入同名变量：
 
 - `KSU_PACKAGE_NAME=com.nyx.manager`
@@ -50,7 +52,7 @@ TOOLCHAIN=/opt/kf-toolchain/bin ./kernel-src/build.sh
 若绕过 `build.sh` 直接 `make`，请传入同样的变量：
 
 ```bash
-make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+make O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- \
   LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
   CONFIG_NO_ERROR_ON_MISMATCH=y \
   KSU_PACKAGE_NAME=com.nyx.manager \
