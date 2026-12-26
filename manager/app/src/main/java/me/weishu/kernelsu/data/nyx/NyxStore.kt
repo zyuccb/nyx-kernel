@@ -10,7 +10,7 @@ import me.weishu.kernelsu.ui.util.getRootShell
  * - MODE_PRIVATE + manifest allowBackup=false；依赖系统存储加密。不引入新依赖/自造密钥，
  *   因此这里不宣称“应用层加密”，也不把救援快照/审计导出到媒体存储（仅用户主动 SAF 导出）。
  * - 所有写路径先做结构校验；非法输入不覆盖已发布/上一稳定策略。
- * - 内核 gate/feature 不在此写入；gateOffRequestedAt 只是“请求”时间戳，UI 必须显示待内核。
+ * - 内核 gate/feature 不在此写入；遗留 gateOffRequestedAt 不再被 UI 解释为内核状态。
  */
 class NyxStore(context: Context) {
     private val appContext = context.applicationContext
@@ -252,7 +252,7 @@ class NyxStore(context: Context) {
     }
 
     // ---------------------------------------------------------------------
-    // 审计（仅管理器本地；内核触发记录待 feature 22）
+    // 审计（仅管理器本地；没有内核触发记录来源时不伪造）
     // ---------------------------------------------------------------------
 
     fun loadAudit(): List<AuditEntry> {
@@ -315,8 +315,7 @@ class NyxStore(context: Context) {
      * 安全语义（Lead 明确要求）：
      * - 恢复不会自动重新开启 clean/快照/本地策略执行：强制 silentDegradeEnabled=false、
      *   transientSnapshotEnabled=false、localPolicyActionsEnabled=false；需要用户显式再次开启。
-     * - 清空本地 gate-off 请求（gateOffRequestedAt=null），即“恢复 gate”；内核 gate 仍需重新请求（待内核）。
-     * - 策略恢复为“待重新发布”：pendingKernelApply=true，UI 必须提示用户重新发布；不会伪称内核已应用。
+     * - 清空遗留的 gate 请求标记，不涉及内核 gate，也不产生待发布标记。
      */
     fun applyRescueBundle(bundle: NyxRescueBundle): List<String> {
         val errors = (NyxValidator.validateRescue(bundle) + validateRescueBindings(bundle)).distinct()
@@ -354,69 +353,6 @@ class NyxStore(context: Context) {
         return emptyList()
     }
 
-    fun saveAutoRescueSnapshot(bundle: NyxRescueBundle): List<String> {
-        val errors = NyxValidator.validateRescue(bundle)
-        if (errors.isNotEmpty()) return errors
-        controlPrefs.edit().putString(KEY_AUTO_RESCUE, NyxJson.encodeRescue(bundle)).commit()
-        return emptyList()
-    }
-
-    fun saveAutoRescueSnapshot(): List<String> = saveAutoRescueSnapshot(buildRescueBundle())
-
-    fun hasAutoRescueSnapshot(): Boolean = controlPrefs.contains(KEY_AUTO_RESCUE)
-
-    /** 从自动救援快照恢复（gate 前的配置/策略；异常时拒绝覆盖现有状态）。 */
-    fun restoreAutoRescueSnapshot(): List<String> {
-        val bundle = loadAutoRescueSnapshot() ?: return listOf("没有可用的自动救援快照")
-        return applyRescueBundle(bundle)
-    }
-
-    /**
-     * 一键“关闭全部新增增强”请求：
-     * 1) 先把当前 config/policy 保存为自动救援快照（失败则不继续，避免无救援路径）；
-     * 2) 管理器本地立即关闭所有新增增强开关与自动触发、恢复默认入口（真实可做的本地部分）；
-     * 3) gateOffRequestedAt=now 仅表示请求，feature 36/nyx_gate 待内核，不伪称内核已关闭；
-     * 4) 保留既有 Nova 能力；不修改策略内容（下次仍需显式发布），不清除审计。
-     */
-    fun gateOffAll(now: Long = System.currentTimeMillis()): List<String> {
-        val current = loadConfig()
-        val snapshotErrors = saveAutoRescueSnapshot(buildRescueBundle(now))
-        if (snapshotErrors.isNotEmpty()) return snapshotErrors
-        val safeConfig = current.copy(
-            silentDegradeEnabled = false,
-            cleanScope = CleanScope.UID,
-            cleanLevel = CleanDepth.NYX,
-            minimalExposureEnabled = false,
-            mode = NyxMode.NORMAL,
-            launcherMode = LauncherMode.DEFAULT,
-            chopinAutoConservative = false,
-            policyHotReloadEnabled = false,
-            localPolicyActionsEnabled = false,
-            transientSnapshotEnabled = false,
-            sysfsFilterEnabled = false,
-            auditKernelLoggingEnabled = false,
-            ptraceGuardEnabled = false,
-            mountinfoCacheEnabled = false,
-            dynamicHookUnloadEnabled = false,
-            printkFilterEnabled = false,
-            gateOffRequestedAt = now,
-            detectors = current.detectors.map { it.copy(mode = DetectorMode.OBSERVE) },
-        )
-        val errors = NyxValidator.validateConfig(safeConfig)
-        if (errors.isNotEmpty()) return errors
-        controlPrefs.edit().putString(KEY_CONFIG, NyxJson.encodeConfig(safeConfig)).commit()
-        return emptyList()
-    }
-
-    fun loadAutoRescueSnapshot(): NyxRescueBundle? {
-        val raw = controlPrefs.getString(KEY_AUTO_RESCUE, null) ?: return null
-        if (raw.length > NYX_MAX_RESCUE_CHARS) return null
-        if (raw.toByteArray(Charsets.UTF_8).size > NYX_MAX_RESCUE_BYTES) return null
-        val bundle = runCatching {
-            NyxJson.wire.decodeFromString(NyxRescueBundle.serializer(), raw)
-        }.getOrNull() ?: return null
-        return bundle.takeIf { NyxValidator.validateRescue(it).isEmpty() }
-    }
 
     // 策略发布/回滚、gate 请求、启动图标恢复等管理器动作由 NyxRepository / NyxControlViewModel 编排。
     // 这里只提供原子保存与强制校验，不伪造内核已应用。
@@ -428,7 +364,6 @@ class NyxStore(context: Context) {
         private const val KEY_POLICY_PUBLISHED = "policy_published_schema1"
         private const val KEY_POLICY_DRAFT = "policy_draft_schema1"
         private const val KEY_POLICY_LAST_GOOD = "policy_last_good_schema1"
-        private const val KEY_AUTO_RESCUE = "auto_rescue_schema1"
         private const val KEY_AUDIT = "audit_entries_schema1"
     }
 }

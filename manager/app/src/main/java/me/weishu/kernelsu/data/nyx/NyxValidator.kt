@@ -115,7 +115,7 @@ object NyxValidator {
         // ---- 管理器侧监测与本地执行必须可解释 ----
         if (config.localPolicyActionsEnabled && !config.policyHotReloadEnabled) {
             // 不强制热加载才能执行本地动作：本地执行是管理器真实动作，热加载只影响内核。
-            // 但必须在 UI 明示两者独立；这里不加错误，避免误解为用户必须打开待内核项。
+            // 两者独立；这里不加错误，避免误解为用户必须打开未接入的内核项。
         }
 
         return errors.distinct()

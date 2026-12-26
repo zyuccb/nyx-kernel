@@ -273,7 +273,7 @@ class NyxRepository(context: Context) {
         } else {
             "未检测（无 root）"
         }
-        // 管理器不再探测/展示 feature 17–38 与 ksud nyx 接口；这里只读 ksud 版本。
+        // 管理器不探测/展示未接入的内核扩展或 ksud nyx 接口；这里只读 ksud 版本。
         return KernelProbe(
             rootAvailable = root,
             kernelRelease = release,

@@ -30,7 +30,7 @@ data class LocalActionOutcome(
 /**
  * 管理器侧真实动作执行器（D-5）：
  * - 只有 revoke_su / umount_modules 调用既有 Natives profile API；audit_only 只记录；
- * - 其他动作一律拒绝，不伪造、不进入任何“待内核”状态；
+ * - 其他动作一律拒绝，不伪造、不进入任何未执行状态；
  * - 执行前重新解析包↔UID 并确认仍在绑定列表；管理器未授权/绑定失效/内核特性不支持则拒绝；
  * - revoke_su 只影响未来 su 授权，不终止当前 root 会话；umount_modules 只影响模块挂载视图，
  *   不隐藏已加载模块、不卸载现有挂载；两者均回读验证，失败如实报 FAILED/REFUSED。

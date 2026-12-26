@@ -192,13 +192,10 @@ val PolicyAction.displayName: String
 
 /**
  * D-5：只有 revoke_su / umount_modules 可由管理器用既有 API 真实执行；
- * audit_only 是本地记录；其余动作必须等 feature 19 内核实现，UI 不得标为已应用。
+ * audit_only 是本地记录；其余动作未接入，本地策略校验会拒绝，UI 不得标为已应用。
  */
 val PolicyAction.managerSideSupported: Boolean
     get() = this == PolicyAction.REVOKE_SU || this == PolicyAction.UMOUNT_MODULES || this == PolicyAction.AUDIT_ONLY
-
-val PolicyAction.pendingKernel: Boolean
-    get() = !managerSideSupported
 
 /**
  * 检测器行为模式：OBSERVE 只在前台服务内读取状态并记录命中；
@@ -248,19 +245,19 @@ fun NyxControlConfig.withDerivedLocalActions(): NyxControlConfig =
 @Serializable
 data class NyxControlConfig(
     val schema: Int = NYX_SCHEMA_VERSION,
-    // 春秋 clean / 监测触发（feature 18）
+    // 遗留字段：为旧存储兼容保留，当前管理器不读取、不展示、不触发
     val silentDegradeEnabled: Boolean = false,
     val cleanScope: CleanScope = CleanScope.UID,
     val cleanLevel: CleanDepth = CleanDepth.NYX,
     val cleanTtlMs: Long = NYX_CLEAN_TTL_DEFAULT_MS,
     // 管理器自身最小暴露（仅管理器 UI 文案；不是内核 clean）
     val minimalExposureEnabled: Boolean = false,
-    // 三模式（feature 32）
+    // 遗留字段：为旧存储兼容保留
     val mode: NyxMode = NyxMode.NORMAL,
     // 启动入口/组件别名
     val launcherMode: LauncherMode = LauncherMode.DEFAULT,
     val detectors: List<DetectorEntry> = defaultDetectors(),
-    // Chopin 自动保守档（feature 31）
+    // 遗留字段：为旧存储兼容保留
     val chopinAutoConservative: Boolean = true,
     val chopinConservativeHooks: Boolean = true,
     val chopinMountOrder: Boolean = true,
@@ -268,32 +265,32 @@ data class NyxControlConfig(
     val chopinLogSafe: Boolean = true,
     val chopinCallbackGuard: Boolean = true,
     val chopinDegradeFast: Boolean = true,
-    // 策略热加载（feature 19）与本地已有动作执行（D-5，管理器真实动作）
+    // 本地动作执行开关（由检测器模式派生）；热加载相关字段仅为旧存储兼容保留
     val policyHotReloadEnabled: Boolean = false,
     val localPolicyActionsEnabled: Boolean = false,
-    // 瞬时快照（feature 20）
+    // 遗留字段：为旧存储兼容保留
     val transientSnapshotEnabled: Boolean = false,
     val transientSnapshotTtlMs: Long = NYX_SNAPSHOT_TTL_DEFAULT_MS,
     val transientScope: CleanScope = CleanScope.UID,
     val transientTriggerPackages: List<String> = listOf(NYX_DEFAULT_DETECTOR_PACKAGE),
-    // sysfs 视图过滤（feature 21）
+    // 遗留字段：为旧存储兼容保留
     val sysfsFilterEnabled: Boolean = false,
     val sysfsRules: List<String> = emptyList(),
-    // 私有审计（feature 22）
+    // 遗留字段：为旧存储兼容保留
     val auditKernelLoggingEnabled: Boolean = false,
-    // 分级 ptrace（feature 23）
+    // 遗留字段：为旧存储兼容保留
     val ptraceGuardEnabled: Boolean = false,
     val ptraceBlacklistPackages: List<String> = listOf(NYX_DEFAULT_DETECTOR_PACKAGE),
     val trustedDebugPackages: List<String> = emptyList(),
-    // mountinfo 短缓存（feature 24）
+    // 遗留字段：为旧存储兼容保留
     val mountinfoCacheEnabled: Boolean = false,
     val mountinfoCacheTtlMs: Long = NYX_MOUNTINFO_TTL_DEFAULT_MS,
-    // 动态钩子卸载（feature 25；实验性最高风险，默认关）
+    // 遗留字段：为旧存储兼容保留
     val dynamicHookUnloadEnabled: Boolean = false,
-    // printk 过滤（feature 26；keyword 可配置；待内核）
+    // 遗留字段：为旧存储兼容保留
     val printkFilterEnabled: Boolean = false,
     val printkKeywords: List<String> = listOf("ksu", "susfs", "root", "patch"),
-    // 手动 gate 请求（feature 36）：仅记录“请求关闭新增增强”，不伪称内核已执行。
+    // 遗留字段：为旧存储兼容保留；当前 UI/触发/自检不读取。
     val gateOffRequestedAt: Long? = null,
 )
 
@@ -394,8 +391,8 @@ val AuditSource.displayName: String
     get() = if (this == AuditSource.KERNEL_TRIGGER) "内核触发（历史记录）" else "管理器"
 
 /**
- * 管理器可展示的审计条目。内核侧触发记录当前没有来源（待 feature 22）；
- * `source=KERNEL_TRIGGER` 仅预留给未来读取，管理器不会伪造此类条目。
+ * 管理器可展示的审计条目。当前只有管理器侧来源；
+ * `source=KERNEL_TRIGGER` 仅为历史兼容保留，管理器不会伪造此类条目。
  * 仅保存在管理器私有存储；不上传、不导出到救援文件。
  */
 @Serializable
