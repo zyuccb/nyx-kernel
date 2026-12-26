@@ -175,7 +175,7 @@ fun SettingPagerMaterial(
                     SegmentedListItem(
                         onClick = { navigator.push(Route.Nyx) },
                         headlineContent = { Text("安全与策略") },
-                        supportingContent = { Text("启动安全 · 春秋检测 · 策略热更新 · 自检与救援") },
+                        supportingContent = { Text("本地检测与策略 · 启动入口 · 只读自检 · 审计与救援") },
                         leadingContent = { Icon(Icons.Filled.Policy, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

@@ -11,21 +11,22 @@ data class TriggerTick(
 )
 
 /**
- * 管理器监测触发逻辑（D-2）：
- * - 仅当显式开启自动降级/瞬时快照时才会触发；silentDegradeEnabled 默认 false；
- * - 仅由管理器进程（前台服务）驱动；管理器/服务不在时不会触发，也没有内核自检；
- * - 内核 clean/snapshot/策略动作未接入 → 只记录“待内核”，不伪造效果；TTL 兜底待内核；
- * - 本地真实动作仅在 silentDegradeEnabled && localPolicyActionsEnabled 且管理器已授权、绑定有效时执行；
+ * 管理器本地检测器触发逻辑：
+ * - 只有显式设为 LOCAL_POLICY 且已发布策略存在同包名 BLACK 目标（执行时仍校验 UID 绑定）的检测器才会执行本地动作；
+ * - 仅由管理器进程中的前台监测服务驱动；服务/进程不在时不会触发，没有开机自启，也不存在内核自检；
+ * - 动作只用既有 Natives profile API（revoke_su/umount_modules）或纯本地 audit_only，绝不伪造内核效果；
  * - 触发/结束按 episode 记录，避免每个轮询周期重复写审计；服务重启会丢失内存状态（重复记录可接受）。
  */
 class NyxTriggerEngine(context: Context) {
     private val appContext = context.applicationContext
     private val store = NyxStore(appContext)
     private val executor = NyxLocalPolicyExecutor(appContext)
-    private val activePackages = linkedSetOf<String>()
+    private val activeTriggerPackages = linkedSetOf<String>()
+    private val activeObservedPackages = linkedSetOf<String>()
 
     fun reset() {
-        activePackages.clear()
+        activeTriggerPackages.clear()
+        activeObservedPackages.clear()
     }
 
     suspend fun onStatuses(
@@ -34,98 +35,109 @@ class NyxTriggerEngine(context: Context) {
         statuses: List<DetectorStatus>,
         now: Long = System.currentTimeMillis(),
     ): TriggerTick {
-        val autoEnabled = config.silentDegradeEnabled || config.transientSnapshotEnabled
-        if (config.gateOffRequestedAt != null || !autoEnabled) {
-            activePackages.clear()
+        val modes = config.detectors.associate { it.packageName to it.mode }
+        val triggerEnabled = config.localTriggerDetectors.isNotEmpty()
+        val triggered = statuses.filter {
+            it.triggered && modes[it.packageName] == DetectorMode.LOCAL_POLICY
+        }
+        val observed = statuses.filter {
+            it.triggered && modes[it.packageName] == DetectorMode.OBSERVE
+        }
+        if (!triggerEnabled || !config.localPolicyActionsEnabled) {
+            activeTriggerPackages.clear()
+            activeObservedPackages.clear()
             return TriggerTick(
-                triggered = statuses.filter { it.triggered },
-                summary = if (config.gateOffRequestedAt != null) {
-                    "已记录 gate-off 请求：自动触发已停止"
+                triggered = triggered,
+                summary = if (!triggerEnabled) {
+                    "没有“触发本地策略”模式的检测器：不执行本地动作"
                 } else {
-                    "自动降级/快照未开启：仅只读监测，不触发"
+                    "配置未派生本地动作开关：不执行本地动作"
                 },
             )
         }
 
-        val triggered = statuses.filter { it.triggered }
-        val currentPackages = triggered.map { it.packageName }.toSet()
-        val ended = activePackages.filter { it !in currentPackages }
-        val started = triggered.filter { it.packageName !in activePackages }
-        activePackages.clear()
-        activePackages.addAll(currentPackages)
-
         val newEntries = ArrayList<AuditEntry>()
         val localOutcomes = ArrayList<LocalActionOutcome>()
 
-        ended.forEach { pkg ->
-            val entry = AuditEntry(
-                id = UUID.randomUUID().toString(),
-                time = now,
-                source = AuditSource.MANAGER,
-                action = "detector_trigger_end",
-                packageName = pkg,
-                result = "detector_stopped",
-                detail = "检测器已不在运行/前台，本次触发窗口结束。内核 clean 的 TTL 兜底/自动恢复待内核（feature 18）；管理器不会伪造 restore_view。",
-            )
-            append(entry, newEntries)
-        }
+        val currentTrigger = triggered.map { it.packageName }.toSet()
+        val endedTrigger = activeTriggerPackages.filter { it !in currentTrigger }
+        val startedTrigger = triggered.filter { it.packageName !in activeTriggerPackages }
+        activeTriggerPackages.clear()
+        activeTriggerPackages.addAll(currentTrigger)
 
-        started.forEach { status ->
-            val pkg = status.packageName
-            val uid = status.uid ?: 0
-            val triggerEntry = AuditEntry(
-                id = UUID.randomUUID().toString(),
-                time = now,
-                source = AuditSource.MANAGER,
-                action = "detector_trigger",
-                packageName = pkg,
-                uid = uid,
-                result = "triggered",
-                detail = "${status.triggerReason}；silentDegrade=${config.silentDegradeEnabled}，snapshot=${config.transientSnapshotEnabled}，" +
-                    "本地策略动作=${config.localPolicyActionsEnabled}；内核 clean/snapshot/策略执行待内核（未执行），TTL 兜底待内核。" +
-                    "仅管理器进程/监测服务在线时触发。",
+        val currentObserved = observed.map { it.packageName }.toSet()
+        val endedObserved = activeObservedPackages.filter { it !in currentObserved }
+        val startedObserved = observed.filter { it.packageName !in activeObservedPackages }
+        activeObservedPackages.clear()
+        activeObservedPackages.addAll(currentObserved)
+
+        endedTrigger.forEach { pkg ->
+            append(
+                AuditEntry(
+                    id = UUID.randomUUID().toString(),
+                    time = now,
+                    source = AuditSource.MANAGER,
+                    action = "detector_trigger_end",
+                    packageName = pkg,
+                    result = "detector_stopped",
+                    detail = "检测器已不在运行/前台，本次本地触发窗口结束。",
+                ),
+                newEntries,
             )
-            append(triggerEntry, newEntries)
+        }
+        startedTrigger.forEach { status ->
+            val pkg = status.packageName
+            append(
+                AuditEntry(
+                    id = UUID.randomUUID().toString(),
+                    time = now,
+                    source = AuditSource.MANAGER,
+                    action = "detector_trigger",
+                    packageName = pkg,
+                    uid = status.uid ?: 0,
+                    result = "triggered",
+                    detail = "${status.triggerReason}；模式=local_policy；仅管理器进程/监测服务在线时记录。",
+                ),
+                newEntries,
+            )
 
             val target = policy.targets.firstOrNull {
                 it.packageName == pkg && it.list == PolicyList.BLACK
             }
             val template = target?.let { t -> policy.templates.firstOrNull { it.id == t.template } }
-
-            if (target == null || template == null) {
-                val entry = AuditEntry(
-                    id = UUID.randomUUID().toString(),
-                    time = now,
-                    source = AuditSource.MANAGER,
-                    action = "local_actions_skipped",
-                    packageName = pkg,
-                    uid = uid,
-                    result = "no_black_target",
-                    detail = "已发布策略中未找到与检测器包名匹配的黑名单目标/模板；未执行本地策略动作。内核 clean 待内核。",
-                )
-                append(entry, newEntries)
-            } else {
-                val pendingActions = template.actions.filter { it.pendingKernel }
-                if (pendingActions.isNotEmpty()) {
-                    val entry = AuditEntry(
+            when {
+                target == null || template == null -> append(
+                    AuditEntry(
                         id = UUID.randomUUID().toString(),
                         time = now,
                         source = AuditSource.MANAGER,
-                        action = "kernel_actions_pending",
+                        action = "local_actions_skipped",
                         packageName = pkg,
-                        uid = uid,
-                        result = "pending_kernel",
-                        detail = "内核未接入，未执行：${pendingActions.joinToString(", ") { it.name.lowercase() }}（template=${template.id}）。" +
-                            "不会把这些记为已应用。",
-                    )
-                    append(entry, newEntries)
-                }
-                val localEligible = config.silentDegradeEnabled && config.localPolicyActionsEnabled
-                if (localEligible) {
-                    val outcomes = executor.execute(config, policy, target)
-                    outcomes.forEach { outcome ->
-                        localOutcomes.add(outcome)
-                        val entry = AuditEntry(
+                        uid = status.uid ?: 0,
+                        result = "no_black_target",
+                        detail = "已发布策略中未找到与检测器包名匹配的 BLACK 目标/模板；未执行本地动作。",
+                    ),
+                    newEntries,
+                )
+
+                !config.localPolicyActionsEnabled -> append(
+                    AuditEntry(
+                        id = UUID.randomUUID().toString(),
+                        time = now,
+                        source = AuditSource.MANAGER,
+                        action = "local_actions_skipped",
+                        packageName = pkg,
+                        uid = status.uid ?: 0,
+                        result = "local_disabled",
+                        detail = "本地策略动作未开启（localPolicyActionsEnabled=false）；未执行本地动作。",
+                    ),
+                    newEntries,
+                )
+
+                else -> executor.execute(config, policy, target).forEach { outcome ->
+                    localOutcomes.add(outcome)
+                    append(
+                        AuditEntry(
                             id = UUID.randomUUID().toString(),
                             time = now,
                             source = AuditSource.MANAGER,
@@ -134,33 +146,49 @@ class NyxTriggerEngine(context: Context) {
                             uid = outcome.uid,
                             result = outcome.status.name.lowercase(),
                             detail = "${outcome.status.displayName}：${outcome.detail}",
-                        )
-                        append(entry, newEntries)
-                    }
-                } else {
-                    val why = when {
-                        !config.silentDegradeEnabled -> "silentDegradeEnabled=false"
-                        !config.localPolicyActionsEnabled -> "localPolicyActionsEnabled=false"
-                        else -> "未满足本地动作条件"
-                    }
-                    val entry = AuditEntry(
-                        id = UUID.randomUUID().toString(),
-                        time = now,
-                        source = AuditSource.MANAGER,
-                        action = "local_actions_skipped",
-                        packageName = pkg,
-                        uid = uid,
-                        result = "local_disabled",
-                        detail = "本地策略动作未执行（$why）；仅记录触发；revoke_su/umount_modules 需要用户显式开启自动降级与本地动作，audit_only 仅在本地动作开启时记录。",
+                        ),
+                        newEntries,
                     )
-                    append(entry, newEntries)
                 }
             }
         }
 
+        endedObserved.forEach { pkg ->
+            append(
+                AuditEntry(
+                    id = UUID.randomUUID().toString(),
+                    time = now,
+                    source = AuditSource.MANAGER,
+                    action = "detector_observe_end",
+                    packageName = pkg,
+                    result = "detector_stopped",
+                    detail = "仅观察检测器已不在运行/前台，本次观察窗口结束。",
+                ),
+                newEntries,
+            )
+        }
+        startedObserved.forEach { status ->
+            append(
+                AuditEntry(
+                    id = UUID.randomUUID().toString(),
+                    time = now,
+                    source = AuditSource.MANAGER,
+                    action = "detector_observed",
+                    packageName = status.packageName,
+                    uid = status.uid ?: 0,
+                    result = "observed",
+                    detail = "${status.triggerReason}；模式=observe；只记录，不执行任何动作。",
+                ),
+                newEntries,
+            )
+        }
+
+        val hits = triggered.size + observed.size
         val summary = when {
-            triggered.isEmpty() -> "监测中：无检测器命中"
-            else -> "命中 ${triggered.size}：${triggered.joinToString("、") { it.label }}（内核动作待接入/仅本地动作）"
+            hits == 0 -> "监测中：无检测器命中"
+            triggered.isEmpty() -> "仅观察命中 ${observed.size}：${observed.joinToString("、") { it.label }}（未执行本地动作）"
+            observed.isEmpty() -> "触发命中 ${triggered.size}：${triggered.joinToString("、") { it.label }}（结果见审计）"
+            else -> "触发命中 ${triggered.size}：${triggered.joinToString("、") { it.label }}；仅观察命中 ${observed.size}（未执行本地动作）"
         }
         return TriggerTick(
             triggered = triggered,

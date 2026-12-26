@@ -21,15 +21,15 @@ import kotlinx.coroutines.launch
 import me.weishu.kernelsu.data.nyx.NyxRepository
 import me.weishu.kernelsu.data.nyx.NyxStore
 import me.weishu.kernelsu.data.nyx.NyxTriggerEngine
+import me.weishu.kernelsu.data.nyx.localTriggerDetectors
 import me.weishu.kernelsu.ui.MainActivity
 
 /**
- * 检测器监测前台服务（仅管理器本地，不含内核逻辑）：
- * - 只有用户显式开启“自动降级/瞬时快照”后，ViewModel 才会在应用前台启动；
+ * 检测器监测前台服务（只做管理器本地检测与既有本地动作，无内核写入）：
+ * - 只有配置中存在“触发本地策略”模式检测器时才会启动/保持运行；全部仅观察时 ViewModel 不会启动；
  * - 不监听开机广播、不自动重启（START_NOT_STICKY）；进程/服务不在时不会触发；
- * - 轮询检测器运行/前台状态，交由 NyxTriggerEngine 记录触发并通过既有 Natives API 执行本地真实动作；
- *   内核 clean/snapshot 未接入，只写“待内核”，绝不伪造；
- * - 服务通知常驻，标题在最小暴露开启时使用中性文案；停止监测/关闭自动开关/gate-off 时 stopSelf。
+ * - 轮询检测器运行/前台状态，交由 NyxTriggerEngine 记录触发并通过既有 Natives profile API 执行本地动作；
+ * - 服务通知常驻并明确显示“Nyx 监测”，不伪装系统通知；停止触发模式/关闭本地动作时 stopSelf。
  */
 class NyxMonitorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -78,8 +78,9 @@ class NyxMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val config = store.loadConfig()
-        val autoEnabled = config.silentDegradeEnabled || config.transientSnapshotEnabled
-        val notification = buildNotification("正在读取检测器状态", config.minimalExposureEnabled)
+        // 只有“触发本地策略”检测器且已发布目标/UID 有效时才需要前台监测；否则服务必须停止。
+        val triggerEnabled = triggerReady(config)
+        val notification = buildNotification("正在读取检测器状态")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -89,8 +90,8 @@ class NyxMonitorService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        if (config.gateOffRequestedAt != null || !autoEnabled) {
-            lastSummary = "自动降级/快照未开启；监测服务停止"
+        if (!triggerEnabled) {
+            lastSummary = "没有具备有效已发布目标/UID 的触发检测器；监测服务停止"
             stopSelf()
             return START_NOT_STICKY
         }
@@ -100,6 +101,11 @@ class NyxMonitorService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun triggerReady(config: me.weishu.kernelsu.data.nyx.NyxControlConfig): Boolean =
+        config.localTriggerDetectors.isNotEmpty() &&
+            config.localPolicyActionsEnabled &&
+            runCatching { store.hasEligibleTriggerTarget(config) }.getOrDefault(false)
+
     private suspend fun monitorLoop() {
         while (serviceScope.isActive) {
             val config = runCatching { store.loadConfig() }.getOrNull()
@@ -108,10 +114,8 @@ class NyxMonitorService : Service() {
                 stopSelf()
                 break
             }
-            if (config.gateOffRequestedAt != null ||
-                (!config.silentDegradeEnabled && !config.transientSnapshotEnabled)
-            ) {
-                lastSummary = "自动触发已关闭；监测停止"
+            if (!triggerReady(config)) {
+                lastSummary = "触发模式已移除，或已发布目标/UID 失效；监测停止"
                 stopSelf()
                 break
             }
@@ -120,12 +124,12 @@ class NyxMonitorService : Service() {
                 val statuses = repo.probeDetectors(config.detectors)
                 val tick = engine.onStatuses(config, policyState.published, statuses)
                 lastSummary = tick.summary
-                updateNotification(tick.summary, config.minimalExposureEnabled)
+                updateNotification(tick.summary)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
                 lastSummary = "监测轮询失败：${error.message ?: error.javaClass.simpleName}"
-                runCatching { updateNotification(lastSummary, config.minimalExposureEnabled) }
+                runCatching { updateNotification(lastSummary) }
             }
             delay(INTERVAL_MS)
         }
@@ -137,7 +141,7 @@ class NyxMonitorService : Service() {
             "Nyx 检测器监测",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "管理器本地检测器触发监测（无内核写入）"
+            description = "管理器本地检测器触发监测（仅本地动作，无内核写入）"
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)
@@ -146,10 +150,10 @@ class NyxMonitorService : Service() {
         notificationManager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(text: String, neutralTitle: Boolean) =
+    private fun buildNotification(text: String) =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(if (neutralTitle) "系统监测" else "Nyx 监测")
+            .setContentTitle("Nyx 监测")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
@@ -168,9 +172,9 @@ class NyxMonitorService : Service() {
             )
             .build()
 
-    private fun updateNotification(text: String, neutralTitle: Boolean) {
+    private fun updateNotification(text: String) {
         runCatching {
-            notificationManager.notify(NOTIFICATION_ID, buildNotification(text, neutralTitle))
+            notificationManager.notify(NOTIFICATION_ID, buildNotification(text))
         }
     }
 

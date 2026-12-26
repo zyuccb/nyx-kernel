@@ -49,18 +49,6 @@ const val NYX_MOUNTINFO_TTL_DEFAULT_MS = 1_000L
 const val NYX_RECOVERY_SECRET_HOST = "6969"
 const val NYX_RECOVERY_DIAL_CODE = "*#*#6969#*#*"
 
-/**
- * 启动安全（SPEC D0.2 / 契约 §2）：BLOCKED，不是“待内核”。
- * 没有任何已证明安全的早期持久启动计数载体；管理器不得显示成功标记/失败次数/自动回退。
- */
-object NyxBootSafety {
-    const val STATUS = "BLOCKED"
-    const val SUCCESS_MARKER = false
-    val FAILURE_COUNT: Int? = null
-    const val AUTO_DISABLE = false
-    const val SUMMARY = "未实现/受阻（BLOCKED）：无安全的早期持久启动计数载体；当前只有手动救援入口"
-}
-
 @Serializable
 enum class CleanDepth {
     @SerialName("nyx")
@@ -174,7 +162,7 @@ val CleanScope.displayName: String
 val CleanDepth.displayName: String
     get() = when (this) {
         CleanDepth.NYX -> "nyx（挂起 NYX 新增层，回退 Nova；默认）"
-        CleanDepth.NOVA -> "nova（实验性：更接近原机；内核 v1 不支持，待内核）"
+        CleanDepth.NOVA -> "nova（实验性；未接入，本地策略不接受）"
     }
 
 val LauncherMode.displayName: String
@@ -194,11 +182,11 @@ val PolicyAction.displayName: String
     get() = when (this) {
         PolicyAction.REVOKE_SU -> "收回永久 su 授权（仅未来授权）"
         PolicyAction.UMOUNT_MODULES -> "模块挂载视图（非隐藏已加载模块）"
-        PolicyAction.HIDE_LOADED_MODULES -> "隐藏已加载模块（待内核）"
-        PolicyAction.RESTORE_VIEW -> "恢复文件/proc/SELinux 视图（待内核）"
-        PolicyAction.DISABLE_HOOKS -> "临时禁用 hook（待内核）"
-        PolicyAction.SNAPSHOT -> "瞬时快照（待内核）"
-        PolicyAction.CLEAN -> "春秋 clean（待内核）"
+        PolicyAction.HIDE_LOADED_MODULES -> "隐藏已加载模块（未接入，本地策略不接受）"
+        PolicyAction.RESTORE_VIEW -> "恢复文件/proc/SELinux 视图（未接入，本地策略不接受）"
+        PolicyAction.DISABLE_HOOKS -> "临时禁用 hook（未接入，本地策略不接受）"
+        PolicyAction.SNAPSHOT -> "瞬时快照（未接入，本地策略不接受）"
+        PolicyAction.CLEAN -> "春秋 clean（未接入，本地策略不接受）"
         PolicyAction.AUDIT_ONLY -> "仅记录审计（管理器侧）"
     }
 
@@ -212,11 +200,31 @@ val PolicyAction.managerSideSupported: Boolean
 val PolicyAction.pendingKernel: Boolean
     get() = !managerSideSupported
 
+/**
+ * 检测器行为模式：OBSERVE 只在前台服务内读取状态并记录命中；
+ * LOCAL_POLICY 仅在已发布策略存在同包名 BLACK 目标且 UID 校验通过时执行管理器本地动作。
+ */
+@Serializable
+enum class DetectorMode {
+    @SerialName("observe")
+    OBSERVE,
+
+    @SerialName("local_policy")
+    LOCAL_POLICY,
+}
+
+val DetectorMode.displayName: String
+    get() = when (this) {
+        DetectorMode.OBSERVE -> "仅观察（不执行动作）"
+        DetectorMode.LOCAL_POLICY -> "触发本地策略"
+    }
+
 @Serializable
 data class DetectorEntry(
     val packageName: String,
     val label: String = "",
     val builtIn: Boolean = false,
+    val mode: DetectorMode = DetectorMode.OBSERVE,
 )
 
 fun defaultDetectors(): List<DetectorEntry> = listOf(
@@ -224,8 +232,17 @@ fun defaultDetectors(): List<DetectorEntry> = listOf(
         packageName = NYX_DEFAULT_DETECTOR_PACKAGE,
         label = NYX_DEFAULT_DETECTOR_LABEL,
         builtIn = true,
+        mode = DetectorMode.OBSERVE,
     ),
 )
+
+/** 配置中真正会触发本地策略的检测器；列表为空时前台监测服务不得运行。 */
+val NyxControlConfig.localTriggerDetectors: List<DetectorEntry>
+    get() = detectors.filter { it.mode == DetectorMode.LOCAL_POLICY }
+
+/** 由检测器模式派生本地动作开关，避免出现“模式已触发但动作开关关闭”的伪状态。 */
+fun NyxControlConfig.withDerivedLocalActions(): NyxControlConfig =
+    copy(localPolicyActionsEnabled = detectors.any { it.mode == DetectorMode.LOCAL_POLICY })
 
 /** 管理器监测/触发配置 + 所有新增安全控制的本地预设。全部内核执行项默认关闭。 */
 @Serializable
@@ -280,6 +297,9 @@ data class NyxControlConfig(
     val gateOffRequestedAt: Long? = null,
 )
 
+// 说明：以上 silentDegrade/clean/mode/chopin/sysfs/ptrace/... 字段为既有存储格式兼容保留；
+// 管理器当前不再读取它们做触发或展示，也不代表内核已实现。
+
 @Serializable
 data class PolicyTarget(
     @SerialName("package")
@@ -313,50 +333,50 @@ data class PolicyDocument(
     val templates: List<PolicyTemplate>,
 )
 
-/** 管理器本地策略状态：当前稳定版本、下一版本草稿、上一稳定版本、待内核发布标记。 */
+/** 管理器本地策略状态：当前稳定版本、下一版本草稿、上一稳定版本。 */
 data class NyxPolicyState(
     val published: PolicyDocument,
     val draft: PolicyDocument,
     val lastGood: PolicyDocument? = null,
-    val pendingKernelApply: Boolean = false,
 )
 
 fun defaultPolicyTemplate(): PolicyTemplate = PolicyTemplate(
     id = NYX_DEFAULT_TEMPLATE_ID,
+    // 只保留管理器当前能真实执行的动作（撤回未来 su 授权 / 卸载模块挂载视图 / 仅审计）。
     actions = listOf(
         PolicyAction.REVOKE_SU,
         PolicyAction.UMOUNT_MODULES,
-        PolicyAction.SNAPSHOT,
-        PolicyAction.CLEAN,
         PolicyAction.AUDIT_ONLY,
     ),
     scope = PolicyScope.UID,
-    ttlMs = NYX_CLEAN_TTL_DEFAULT_MS,
-    snapshotTtlMs = NYX_SNAPSHOT_TTL_DEFAULT_MS,
 )
 
 /**
- * 默认策略：仅春秋检测器为目标（契约：其他检测器不默认启用）。
- * UID 在首次创建时由 NyxStore 用 PackageManager 解析；未安装时退化为已知 UID 10223，
- * 发布前仍会做包↔UID 绑定校验（未安装/不匹配 → 拒绝发布）。
+ * 默认本地策略：仅春秋检测器为目标（其他检测器不默认启用）。
+ * UID 由 NyxStore 用 PackageManager/root pm 解析；未安装或解析失败时不生成目标，
+ * 绝不以固定占位 UID 冒充绑定成功。
  */
 fun defaultPolicyDocument(
     version: Int = 1,
     chunqiuUid: Int? = null,
 ): PolicyDocument {
-    val uid = chunqiuUid ?: 10223
-    return PolicyDocument(
-        schema = NYX_SCHEMA_VERSION,
-        version = version,
-        targets = listOf(
+    val targets = if (chunqiuUid == null) {
+        emptyList()
+    } else {
+        listOf(
             PolicyTarget(
                 packageName = NYX_DEFAULT_DETECTOR_PACKAGE,
-                uids = listOf(uid),
+                uids = listOf(chunqiuUid),
                 label = NYX_DEFAULT_DETECTOR_LABEL,
                 list = PolicyList.BLACK,
                 template = NYX_DEFAULT_TEMPLATE_ID,
             ),
-        ),
+        )
+    }
+    return PolicyDocument(
+        schema = NYX_SCHEMA_VERSION,
+        version = version,
+        targets = targets,
         templates = listOf(defaultPolicyTemplate()),
     )
 }
@@ -371,7 +391,7 @@ enum class AuditSource {
 }
 
 val AuditSource.displayName: String
-    get() = if (this == AuditSource.KERNEL_TRIGGER) "内核触发（待内核）" else "管理器"
+    get() = if (this == AuditSource.KERNEL_TRIGGER) "内核触发（历史记录）" else "管理器"
 
 /**
  * 管理器可展示的审计条目。内核侧触发记录当前没有来源（待 feature 22）；
@@ -402,16 +422,11 @@ data class NyxRescueBundle(
     val lastGoodPolicy: PolicyDocument? = null,
 )
 
-/** 自检结果（管理器只读扫描 + 待内核/BLOCKED 项）；不持久化内核状态，不伪造时间/来源。 */
+/** 自检结果：仅本次实际只读扫描得到的内容；不持久化内核状态，不伪造时间/来源。 */
 enum class SelfCheckSeverity {
     INFO,
     WARN,
     HIGH,
-}
-
-enum class SelfCheckFix {
-    DISABLE_DEBUG_MODE,
-    DISABLE_DYNAMIC_HOOK_UNLOAD,
 }
 
 data class SelfCheckFinding(
@@ -419,7 +434,6 @@ data class SelfCheckFinding(
     val severity: SelfCheckSeverity,
     val title: String,
     val detail: String,
-    val fix: SelfCheckFix? = null,
 )
 
 data class SelfCheckScanLine(
@@ -445,82 +459,6 @@ data class PackageResolution(
     val source: String,
     val reason: String = "",
 )
-
-/** 契约 §1.2 冻结的 feature ID；管理器只读/请求，不直接写内核。 */
-object NyxKernelContract {
-    const val EXTENSION_NYX = 6
-    const val KSU_EXTENSION_ABI = 2
-    const val UAPI_VERSION = 6
-
-    const val FEATURE_SU_REQUEST = 17
-    const val FEATURE_CHUNQIU_CLEAN = 18
-    const val FEATURE_POLICY_ENGINE = 19
-    const val FEATURE_SNAPSHOT_EVADE = 20
-    const val FEATURE_SYSFS_FILTER = 21
-    const val FEATURE_PRIVATE_AUDIT = 22
-    const val FEATURE_PTRACE_GUARD = 23
-    const val FEATURE_MOUNTINFO_CACHE = 24
-    const val FEATURE_DYNAMIC_HOOK_UNLOAD = 25
-    const val FEATURE_PRINTK_FILTER = 26
-    const val FEATURE_STRING_SCRUB = 27
-    const val FEATURE_KPROBE_FTRACE_HIDE = 28
-    const val FEATURE_COMM_ARGV_HIDE = 29
-    const val FEATURE_TIMING_SPOOF = 30
-    const val FEATURE_CHOPIN_PROFILE = 31
-    const val FEATURE_HOOK_MODE = 32
-    const val FEATURE_MODULE_ISOLATION = 33
-    const val FEATURE_ROOT_CAPS = 34
-    const val FEATURE_MANAGER_STEALTH = 35
-    const val FEATURE_NYX_GATE = 36
-    const val FEATURE_BOOT_SAFETY = 37
-    const val FEATURE_SUSFS_ENHANCE = 38
-
-    /** 当前契约下全部新增内核能力均为“未实现/待内核”，仅可作为 UI/探测清单。 */
-    val pendingFeatureNames: Map<Int, String> = linkedMapOf(
-        FEATURE_SU_REQUEST to "su_request",
-        FEATURE_CHUNQIU_CLEAN to "chunqiu_clean",
-        FEATURE_POLICY_ENGINE to "policy_engine",
-        FEATURE_SNAPSHOT_EVADE to "snapshot_evade",
-        FEATURE_SYSFS_FILTER to "sysfs_filter",
-        FEATURE_PRIVATE_AUDIT to "private_audit",
-        FEATURE_PTRACE_GUARD to "ptrace_guard",
-        FEATURE_MOUNTINFO_CACHE to "mountinfo_cache",
-        FEATURE_DYNAMIC_HOOK_UNLOAD to "dynamic_hook_unload",
-        FEATURE_PRINTK_FILTER to "printk_filter",
-        FEATURE_STRING_SCRUB to "string_scrub",
-        FEATURE_KPROBE_FTRACE_HIDE to "kprobe_ftrace_hide",
-        FEATURE_COMM_ARGV_HIDE to "comm_argv_hide",
-        FEATURE_TIMING_SPOOF to "timing_spoof",
-        FEATURE_CHOPIN_PROFILE to "chopin_profile",
-        FEATURE_HOOK_MODE to "hook_mode",
-        FEATURE_MODULE_ISOLATION to "module_isolation",
-        FEATURE_ROOT_CAPS to "root_caps",
-        FEATURE_MANAGER_STEALTH to "manager_stealth",
-        FEATURE_NYX_GATE to "nyx_gate",
-        FEATURE_SUSFS_ENHANCE to "susfs_enhance",
-    )
-
-    /** 传给 `ksud feature check <name>` 的原始 feature 名；必须保持 ASCII。 */
-    val featureNames: Map<Int, String> = pendingFeatureNames + mapOf(
-        0 to "su_compat",
-        1 to "kernel_umount",
-        2 to "sulog",
-        3 to "adb_root",
-        4 to "selinux_hide",
-        6 to "shell_su_adb_only",
-        16 to "mount_hide",
-        10003 to "avc_spoof",
-    )
-
-    /** 仅用于显示的注释标签；不要传给 ksud。 */
-    val featureLabels: Map<Int, String> = mapOf(
-        FEATURE_SU_REQUEST to "su_request（A2，预留）",
-        FEATURE_STRING_SCRUB to "string_scrub（编译期）",
-    )
-
-    /** 既有 Nova feature 已由管理器/ksud 接入；新增 17–36/38 在管理器侧尚未接入任何执行路径。 */
-    val managerConnectedFeatureIds: Set<Int> = setOf(0, 1, 2, 3, 4, 6, 16, 10003)
-}
 
 /**
  * 策略 JSON 编解码。wire 用于导入/导出/本地版本文件：未知字段/未知枚举/非法 JSON 直接拒绝；

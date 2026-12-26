@@ -427,7 +427,7 @@ fun SettingPagerMiuix(
                     ) {
                         ArrowPreference(
                             title = "安全与策略",
-                            summary = "启动安全 · 春秋检测 · 策略热更新 · 自检与救援",
+                            summary = "本地检测与策略 · 启动入口 · 只读自检 · 审计与救援",
                             startAction = {
                                 Icon(
                                     Icons.Rounded.Policy,

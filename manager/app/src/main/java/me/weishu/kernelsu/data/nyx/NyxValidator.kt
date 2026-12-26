@@ -25,18 +25,14 @@ object NyxValidator {
         }
 
         // ---- 检测器 ----
-        if (config.detectors.isEmpty()) {
-            errors += "检测器列表不能为空（必须包含内置春秋检测器）"
-        }
+        // 默认春秋检测器可移除；空列表合法（仅代表无检测器，不自动生成伪条目）。
         if (config.detectors.size > NYX_MAX_DETECTORS) {
             errors += "检测器数量超过上限 $NYX_MAX_DETECTORS"
         }
         val builtInDefault = config.detectors.filter { it.builtIn }
         val defaultEntry = config.detectors.firstOrNull { it.packageName == NYX_DEFAULT_DETECTOR_PACKAGE }
-        if (defaultEntry == null) {
-            errors += "检测器列表必须包含默认春秋检测器 $NYX_DEFAULT_DETECTOR_PACKAGE"
-        } else if (!defaultEntry.builtIn) {
-            errors += "默认春秋检测器必须保持 builtIn（不可被伪装为普通项）"
+        if (defaultEntry != null && !defaultEntry.builtIn) {
+            errors += "默认春秋检测器在列表中时必须保持 builtIn（不可被伪装为普通项）"
         }
         if (builtInDefault.any { it.packageName != NYX_DEFAULT_DETECTOR_PACKAGE }) {
             errors += "只有默认春秋检测器可以标记为内置"
@@ -154,6 +150,9 @@ object NyxValidator {
             }
             if (template.actions.size != template.actions.distinct().size) {
                 errors += "模板 ${template.id} 动作重复"
+            }
+            template.actions.filterNot { it.managerSideSupported }.forEach { action ->
+                errors += "模板 ${template.id} 的动作 ${action.name.lowercase()} 当前没有可执行路径；本地策略只接受 revoke_su / umount_modules / audit_only，请删除该动作"
             }
             if (template.ttlMs != null && template.ttlMs !in NYX_CLEAN_TTL_MIN_MS..NYX_CLEAN_TTL_MAX_MS) {
                 errors += "模板 ${template.id} ttl_ms 必须在 ${NYX_CLEAN_TTL_MIN_MS}..${NYX_CLEAN_TTL_MAX_MS}"

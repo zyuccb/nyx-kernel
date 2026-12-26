@@ -7,9 +7,11 @@ import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.data.privacy.CmdOutcome
 import me.weishu.kernelsu.data.privacy.PrivacyRepository
-import me.weishu.kernelsu.ui.util.getFeatureStatus
 import me.weishu.kernelsu.ui.util.getKsuDaemonPath
 import me.weishu.kernelsu.ui.util.getRootShell
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * NYX 只读探测：检测器安装/运行/前台、Chopin 真机证据、kernel/ksud/feature check、自检扫描。
@@ -24,6 +26,7 @@ class NyxRepository(context: Context) {
     private val appContext = context.applicationContext
     private val store = NyxStore(appContext)
     private val privacyRepository = PrivacyRepository(appContext)
+    private val launcherManager = NyxLauncherManager(appContext)
 
     companion object {
         private val TOP_ACTIVITY_PATTERNS = listOf(
@@ -261,9 +264,8 @@ class NyxRepository(context: Context) {
     // ---------------------------------------------------------------------
 
     private suspend fun collectKernel(root: Boolean, release: String): KernelProbe {
-        val ksudPath = quote(getKsuDaemonPath())
         val ksudVersion = if (root) {
-            val outcome = runShell("$ksudPath --version 2>&1")
+            val outcome = runShell("${quote(getKsuDaemonPath())} --version 2>&1")
             val text = outcome.output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(2)
                 .joinToString(" | ")
             if (outcome.ok && text.isNotBlank()) clip(text, 160)
@@ -271,47 +273,12 @@ class NyxRepository(context: Context) {
         } else {
             "未检测（无 root）"
         }
-        val nyxOutcome = if (root) runShell("$ksudPath nyx status --json 2>&1") else null
-        val nyxDetected = nyxOutcome != null && nyxOutcome.ok &&
-            nyxOutcome.output.contains("\"nyx_abi\"")
-        val nyxProbe = when {
-            !root -> "未检测（无 root）"
-            nyxDetected -> "检测到 ksud nyx status 接口（含 nyx_abi）；管理器 v1 尚未适配，仍不会执行内核动作"
-            else -> "未检测到 ksud nyx 接口（当前 ksud/内核未提供，待内核/待 ksud）；管理器不会请求未实现命令"
-        }
-        val featureNames = NyxKernelContract.featureNames
-        val features = featureNames.keys.sorted().map { id ->
-            val name = featureNames.getValue(id)
-            val status = if (root) {
-                runCatching { getFeatureStatus(name) }.getOrDefault("unsupported")
-            } else {
-                "未检测（无 root）"
-            }
-            val managerConnected = id in NyxKernelContract.managerConnectedFeatureIds
-            val label = NyxKernelContract.featureLabels[id] ?: name
-            val note = if (id in NyxKernelContract.pendingFeatureNames.keys) {
-                "管理器未接入该新增能力；feature check 只读结果不代表管理器会执行/已生效"
-            } else {
-                "既有 Nova feature check 只读结果"
-            }
-            FeatureProbe(
-                id = id,
-                name = name,
-                label = label,
-                status = status,
-                managerConnected = managerConnected,
-                note = note,
-            )
-        }
+        // 管理器不再探测/展示 feature 17–38 与 ksud nyx 接口；这里只读 ksud 版本。
         return KernelProbe(
             rootAvailable = root,
             kernelRelease = release,
             ksudVersion = ksudVersion,
-            ksudNyxProbe = nyxProbe,
-            nyxInterfaceDetected = nyxDetected,
-            features = features,
-            note = "17–36/38 为新增 feature 清单，管理器尚未接入执行（37 boot_safety 为 BLOCKED，未实现，不在此清单）；" +
-                "feature check 仅只读状态，不代表内核/管理器已应用任何策略。",
+            note = "只读读取 ksud 版本；不请求/不声称任何未接入的内核扩展。",
         )
     }
 
@@ -447,7 +414,7 @@ class NyxRepository(context: Context) {
         Regex("""(?:^|[^\d])(\d+)\.\d+""").find(release)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     // ---------------------------------------------------------------------
-    // 自检（只读 + 待内核/BLOCKED 说明）
+    // 只读真实环境与暴露面扫描
     // ---------------------------------------------------------------------
 
     suspend fun runSelfCheck(
@@ -459,75 +426,93 @@ class NyxRepository(context: Context) {
     ): SelfCheckResult = withContext(Dispatchers.IO) {
         val rt = runtime ?: probeRuntime(config.detectors)
         val root = rt.rootAvailable
-        val kernelProbe = rt.kernel ?: probeKernel()
         val publishedErrors = publishedBindingErrors ?: store.validatePolicyBindings(policyState.published)
         val draftErrors = draftBindingErrors ?: store.validatePolicyBindings(policyState.draft)
         val scanData = collectSystemScan(root, rt.kernelRelease, rt.chopin)
         val findings = ArrayList<SelfCheckFinding>()
 
-        fun add(
-            id: String,
-            severity: SelfCheckSeverity,
-            title: String,
-            detail: String,
-            fix: SelfCheckFix? = null,
-        ) {
-            findings.add(SelfCheckFinding(id, severity, title, detail, fix))
+        fun add(id: String, severity: SelfCheckSeverity, title: String, detail: String) {
+            findings.add(SelfCheckFinding(id, severity, title, detail))
         }
 
-        // 1) 启动安全：永远 BLOCKED，不是“待内核”。
-        add(
-            id = "boot_safety_blocked",
-            severity = SelfCheckSeverity.HIGH,
-            title = "启动安全：BLOCKED（未实现/受阻）",
-            detail = "无已证明安全的早期持久启动计数载体（pstore/ramoops 不是启动计数器，/data 覆盖不了早期 panic）；" +
-                "本版不显示成功标记/失败次数/自动回退，仅提供手动 gate-off 请求与本地救援入口。这不是“待内核”。",
-        )
-        add(
-            id = "string_scrub_compile_time",
-            severity = SelfCheckSeverity.INFO,
-            title = "string_scrub 是编译期只读能力",
-            detail = "feature 27 若未在编译期内核开启，运行时关闭/开启不存在；运行时“关闭”不等于字符串从内核镜像消失。本版不提供运行时开关。",
-        )
         if (!root) {
             add(
                 id = "no_root",
                 severity = SelfCheckSeverity.WARN,
-                title = "无 root：内核/检测器运行状态探测不完整",
-                detail = "运行/前台状态显示未知（不会显示为未运行）；ksud 能力/feature check/内核扫描不可用；本地策略动作会被拒绝。",
+                title = "无 root：内核/检测器运行状态扫描不完整",
+                detail = "运行/前台状态显示未知（不会显示为未运行）；ksud 版本、SELinux、模块、mountinfo、kallsyms 未读取；本地策略动作当前不可用。",
             )
         }
         if (!rt.managerAuthorized) {
             add(
                 id = "manager_not_authorized",
                 severity = SelfCheckSeverity.WARN,
-                title = "当前管理器未被内核授权（isManager=false）",
-                detail = "管理器无法执行 su/umount 本地策略动作，ksud 请求也可能被拒绝；这不是管理器本地可修复的状态。",
+                title = "当前管理器未被内核授权（Natives.isManager=false）",
+                detail = "管理器无法执行 revoke_su/umount_modules 本地动作；安装/启动入口/签名等本地功能仍可用。",
             )
         }
-        val pendingEnabled = buildList {
-            if (config.policyHotReloadEnabled) add("策略热加载")
-            if (config.sysfsFilterEnabled) add("sysfs 视图过滤")
-            if (config.auditKernelLoggingEnabled) add("内核私有审计日志")
-            if (config.ptraceGuardEnabled) add("分级 ptrace")
-            if (config.mountinfoCacheEnabled) add("mountinfo 短缓存")
-            if (config.printkFilterEnabled) add("printk 过滤")
-            if (config.mode == NyxMode.MINIMAL) add("minimal 模式")
-        }
-        if (pendingEnabled.isNotEmpty()) {
+
+        val triggerDetectors = config.localTriggerDetectors
+        val localFlagMatches = config.localPolicyActionsEnabled == triggerDetectors.isNotEmpty()
+        if (!localFlagMatches) {
             add(
-                id = "pending_toggles_enabled",
-                severity = SelfCheckSeverity.INFO,
-                title = "已开启 ${pendingEnabled.size} 项待内核能力（仅本地保存）",
-                detail = "${pendingEnabled.joinToString("、")} 对应的内核 feature 尚未实现/未接入，管理器不会执行，也不会显示已生效。",
+                id = "local_flag_mismatch",
+                severity = SelfCheckSeverity.WARN,
+                title = "配置异常：本地动作开关与检测器模式不一致",
+                detail = "localPolicyActionsEnabled=${config.localPolicyActionsEnabled}，触发模式检测器数=${triggerDetectors.size}。管理器会以检测器模式派生开关；请重新保存配置。",
             )
         }
-        add(
-            id = "pending_kernel_features",
-            severity = SelfCheckSeverity.INFO,
-            title = "新增内核能力 17–36/38 均未由管理器接入",
-            detail = "feature check 只是只读结果；策略热加载、自动 clean、瞬时快照、sysfs 过滤、私有审计、ptrace 等在内核接入前全部为“待内核”，当前不生效。",
-        )
+        if (triggerDetectors.isNotEmpty()) {
+            val missing = triggerDetectors.mapNotNull { detector ->
+                val target = policyState.published.targets.firstOrNull {
+                    it.packageName == detector.packageName && it.list == PolicyList.BLACK
+                }
+                val problem = when {
+                    target == null -> "已发布策略中没有同包名 BLACK 目标"
+                    target.template.isNullOrBlank() ||
+                        policyState.published.templates.none { it.id == target.template } ->
+                        "BLACK 目标引用的模板不存在"
+
+                    else -> {
+                        val resolution = store.resolvePackage(detector.packageName)
+                        when {
+                            resolution.uid == null ->
+                                "当前 UID 解析失败：${resolution.reason.ifBlank { "未安装/当前用户不可见" }}"
+
+                            resolution.uid !in target.uids ->
+                                "已发布 UID ${target.uids.joinToString()} 与当前 UID ${resolution.uid} 不匹配"
+
+                            else -> null
+                        }
+                    }
+                }
+                problem?.let { "${detector.packageName}：$it" }
+            }
+            if (missing.isNotEmpty()) {
+                add(
+                    id = "trigger_missing_published_target",
+                    severity = SelfCheckSeverity.HIGH,
+                    title = "触发模式检测器缺少已发布的有效 BLACK 目标/UID",
+                    detail = missing.joinToString("；") + "。触发模式不应在此状态下执行；请发布有效策略或把检测器切回仅观察。",
+                )
+            }
+            add(
+                id = "local_policy_actions_enabled",
+                severity = SelfCheckSeverity.INFO,
+                title = "已启用 ${triggerDetectors.size} 个触发本地策略的检测器",
+                detail = triggerDetectors.joinToString("、") { it.label.ifBlank { it.packageName } } +
+                    "。动作仅限 revoke_su（只影响未来授权）、umount_modules（只改模块挂载视图，不隐藏已加载模块）、audit_only；" +
+                    "仅前台监测服务存活时触发，失败/拒绝会如实写入私有审计。",
+            )
+        }
+        if (config.detectors.isEmpty()) {
+            add(
+                id = "no_detectors",
+                severity = SelfCheckSeverity.INFO,
+                title = "检测器列表为空",
+                detail = "当前不会监测或触发任何检测器；前台监测服务不会运行。",
+            )
+        }
         if (publishedErrors.isNotEmpty()) {
             add(
                 id = "policy_published_binding",
@@ -544,137 +529,73 @@ class NyxRepository(context: Context) {
                 detail = draftErrors.joinToString("；") + "。草稿可编辑，但发布会被拒绝，直到重新解析并绑定。",
             )
         }
-        if (policyState.pendingKernelApply) {
-            add(
-                id = "policy_pending_kernel",
-                severity = SelfCheckSeverity.INFO,
-                title = "策略已本地发布 v${policyState.published.version}，内核应用待接入",
-                detail = "管理器已记录发布，但没有伪造“内核已应用”；当前不会下发至内核。",
-            )
-        }
         val triggered = rt.detectors.filter { it.triggered }
         if (triggered.isNotEmpty()) {
-            val triggerText = triggered.joinToString("；") { "${it.label}：${it.triggerReason}" }
-            val autoOn = config.silentDegradeEnabled || config.transientSnapshotEnabled
+            val described = triggered.joinToString("；") { detector ->
+                val mode = config.detectors.firstOrNull { it.packageName == detector.packageName }?.mode
+                val modeText = when (mode) {
+                    DetectorMode.LOCAL_POLICY -> "触发本地策略"
+                    DetectorMode.OBSERVE -> "仅观察"
+                    null -> "已不在检测器列表"
+                }
+                "${detector.label}：${detector.triggerReason}（$modeText）"
+            }
             add(
                 id = "detector_triggered",
-                severity = if (autoOn) SelfCheckSeverity.WARN else SelfCheckSeverity.INFO,
-                title = if (autoOn) "检测器命中：自动降级/快照已开启但内核待接入" else "检测器命中：自动降级当前未开启",
-                detail = "$triggerText。自检只读展示，不执行动作；" +
-                    if (autoOn) {
-                        "内核 clean/快照待接入，管理器仅记录触发并执行已允许的本地策略动作（需另开本地动作与管理器授权）。"
-                    } else {
-                        "自动降级默认关闭；当前不会触发 clean/降级/快照。"
-                    },
-            )
-        }
-        if (config.silentDegradeEnabled) {
-            add(
-                id = "silent_degrade_enabled",
                 severity = SelfCheckSeverity.INFO,
-                title = "自动降级已显式开启（silentDegradeEnabled=true）",
-                detail = "仅春秋/已配置检测器运行或前台时由管理器监测服务触发；clean TTL=${config.cleanTtlMs}ms，管理器不在/服务停止时不会触发，" +
-                    "TTL 兜底由内核实现（待内核）；深度 ${config.cleanLevel.name.lowercase()}，范围 ${config.cleanScope.name.lowercase()}。",
+                title = "检测器命中（只读快照）",
+                detail = "$described。自检本身不执行动作；触发模式命中时由前台监测服务按已发布策略及 UID 绑定执行本地动作，并写入审计。",
             )
         }
-        if (config.cleanLevel == CleanDepth.NOVA) {
+
+        val signing = rt.signing
+        if (signing == null) {
             add(
-                id = "clean_depth_nova",
+                id = "signing_unavailable",
                 severity = SelfCheckSeverity.WARN,
-                title = "clean 深度 nova 为实验性（待内核）",
-                detail = "内核 v1 只接受 nyx；nova 仅保存为预设，不会显示生效。",
+                title = "未读取到管理器 APK 签名证书",
+                detail = "PackageManager 未返回签名信息；本次自检不显示签名指纹，也不假设签名有效。",
             )
         }
-        if (config.cleanScope == CleanScope.GLOBAL) {
+        val launcher = runCatching { launcherManager.readState() }.getOrNull()
+        if (launcher == null) {
             add(
-                id = "clean_scope_global",
+                id = "launcher_read_failed",
                 severity = SelfCheckSeverity.WARN,
-                title = "clean 范围 global 为高风险",
-                detail = "全局范围可能影响检测器之外的进程；当前仅保存，待内核且需显式确认。",
+                title = "无法回读启动入口别名",
+                detail = "PackageManager 读取失败；启动入口真实状态未知，不以本地配置代替。",
             )
-        }
-        if (config.mode == NyxMode.DEBUG) {
-            add(
-                id = "debug_mode",
-                severity = SelfCheckSeverity.WARN,
-                title = "debug 模式已开启",
-                detail = "调试日志设计为仅写入私有审计，不写 printk/磁盘；排障后建议回到 normal。",
-                fix = SelfCheckFix.DISABLE_DEBUG_MODE,
-            )
-        }
-        if (config.dynamicHookUnloadEnabled) {
-            add(
-                id = "dynamic_hook_unload",
-                severity = SelfCheckSeverity.HIGH,
-                title = "动态钩子卸载为实验性最高风险（默认关）",
-                detail = "内核 feature 25 尚未接入，当前不会执行；开启仅保存预设。启用前必须有救援/重刷路径并阅读风险说明，建议保持关闭。",
-                fix = SelfCheckFix.DISABLE_DYNAMIC_HOOK_UNLOAD,
-            )
-        }
-        if (config.transientSnapshotEnabled) {
-            add(
-                id = "transient_snapshot_enabled",
-                severity = SelfCheckSeverity.WARN,
-                title = "瞬时快照已开启（仅保存，待内核）",
-                detail = "快照 TTL=${config.transientSnapshotTtlMs}ms；内核 feature 20 未接入，管理器不会伪造快照或快照结果。",
-            )
-        }
-        if (config.localPolicyActionsEnabled) {
-            add(
-                id = "local_policy_actions_enabled",
-                severity = SelfCheckSeverity.WARN,
-                title = "本地策略动作已开启（仅 revoke_su / umount_modules / audit_only）",
-                detail = "需要管理器已授权且包↔UID 绑定有效；revoke_su 只影响未来授权，umount_modules 只影响挂载视图（不隐藏已加载模块），" +
-                    "其余模板动作仍待内核。执行结果会逐项写入私有审计；失败/拒绝不会被记成成功。",
-            )
-            val umount = kernelProbe.features.firstOrNull { it.id == 1 }
-            if (umount != null && umount.status == "unsupported") {
-                add(
-                    id = "local_umount_unsupported",
+        } else {
+            when {
+                launcher.actualMode == null -> add(
+                    id = "launcher_state_ambiguous",
                     severity = SelfCheckSeverity.WARN,
-                    title = "kernel_umount feature check 为 unsupported",
-                    detail = "本地 umount_modules 动作会被拒绝或不可靠生效；管理器不会把它记成成功。",
+                    title = "启动入口回读异常",
+                    detail = launcher.note.ifBlank { "无法确定唯一启动别名" } + "；可在本页恢复默认入口。",
+                )
+
+                launcher.actualMode != config.launcherMode -> add(
+                    id = "launcher_mode_mismatch",
+                    severity = SelfCheckSeverity.WARN,
+                    title = "启动入口回读与本地记录不一致",
+                    detail = "配置记录=${NyxLauncherManager.displayNameFor(config.launcherMode)}，" +
+                        "包管理器回读=${NyxLauncherManager.displayNameFor(launcher.actualMode)}；以回读为准，可点击“恢复默认入口”。",
+                )
+
+                launcher.actualMode == LauncherMode.HIDDEN -> add(
+                    id = "launcher_hidden",
+                    severity = SelfCheckSeverity.INFO,
+                    title = "当前所有桌面启动别名均已隐藏",
+                    detail = "应用仍在设置/最近任务中；可用本页“恢复默认入口”、拨号 ${NYX_RECOVERY_DIAL_CODE}（部分 MIUI 拨号器不发送 secret code）或 ${NyxLauncherManager.RECOVERY_ADB} 恢复。",
                 )
             }
-        }
-        if (config.minimalExposureEnabled) {
-            add(
-                id = "minimal_exposure",
-                severity = SelfCheckSeverity.INFO,
-                title = "最小暴露仅作用于管理器自身 UI",
-                detail = "它把管理器入口/标题改为中性文案，不是内核 clean/manager_stealth；内核隐藏能力（feature 35 等）仍待内核。",
-            )
-        }
-        val auto = config.chopinAutoConservative
-        if (auto) {
-            val strict = rt.chopin.strictMatch
-            add(
-                id = "chopin_auto_conservative",
-                severity = SelfCheckSeverity.INFO,
-                title = if (strict) "Chopin 自动保守档已就绪（仅本地配置；内核待接入）" else "Chopin 自动保守档开启但未严格匹配，不会应用",
-                detail = if (strict) {
-                    "检测到 Chopin 严格证据；feature 31 待内核，当前不改变内核行为。" +
-                        "保守位：hooks=${config.chopinConservativeHooks}，mountOrder=${config.chopinMountOrder}，traceSafe=${config.chopinTraceSafe}，" +
-                        "logSafe=${config.chopinLogSafe}，callbackGuard=${config.chopinCallbackGuard}，degradeFast=${config.chopinDegradeFast}。"
-                } else {
-                    rt.chopin.strictReason + "。其他 MT6893 设备不会自动启用保守档。"
-                },
-            )
-        }
-        if (scanData.kernelMajor != null && scanData.kernelMajor < OLD_KERNEL_MAJOR_THRESHOLD) {
-            add(
-                id = "old_kernel",
-                severity = SelfCheckSeverity.WARN,
-                title = "旧内核（${rt.kernelRelease}，< $OLD_KERNEL_MAJOR_THRESHOLD.x）",
-                detail = "动态钩子/kprobe 类能力（feature 25/28 等）风险更高且未接入；管理器不会尝试执行；请保持这些开关关闭。",
-            )
         }
         if (scanData.selinux.equals("Permissive", ignoreCase = true)) {
             add(
                 id = "selinux_permissive",
                 severity = SelfCheckSeverity.WARN,
                 title = "SELinux 当前为 Permissive",
-                detail = "自检只读结果；不是 NYX 隐藏效果，且与安全基线相悖。",
+                detail = "来自 getenforce 的只读结果；不是任何隐藏能力的效果，且偏离 Enforcing 基线。",
             )
         }
         if (scanData.ksuSymbols.isNotEmpty()) {
@@ -682,7 +603,7 @@ class NyxRepository(context: Context) {
                 id = "kallsyms_visible",
                 severity = SelfCheckSeverity.WARN,
                 title = "kallsyms 可读到 KSU/SUSFS 相关符号名（${scanData.ksuSymbols.size} 个）",
-                detail = "只读扫描结果，不代表 NYX 隐藏能力已存在；符号隐藏/kprobe/ftrace 隐藏等（feature 28/29）待内核，管理器不能宣称已隐藏。",
+                detail = "只读扫描到的当前内核可读状态；管理器没有执行任何符号隐藏。",
             )
         }
         if (scanData.avcDenied != null && scanData.avcDenied > 0) {
@@ -690,62 +611,76 @@ class NyxRepository(context: Context) {
                 id = "avc_denied_present",
                 severity = SelfCheckSeverity.INFO,
                 title = "dmesg 中存在 AVC denied（${scanData.avcDenied} 条，自开机累计）",
-                detail = "计数可能不完整，且不能据此判断 NYX 隐藏效果；仅作只读提示。",
-            )
-        }
-        if (config.gateOffRequestedAt != null) {
-            add(
-                id = "gate_off_requested",
-                severity = SelfCheckSeverity.INFO,
-                title = "已记录关闭全部新增增强的请求（待内核）",
-                detail = "请求时间 ${config.gateOffRequestedAt}；feature 36 nyx_gate 尚未接入，内核未执行；" +
-                    "管理器本地增强已关闭、自动触发已停，保留既有 Nova 能力。不会伪称已完成内核 gate-off。",
-            )
-        }
-        if (config.auditKernelLoggingEnabled) {
-            add(
-                id = "audit_kernel_logging",
-                severity = SelfCheckSeverity.INFO,
-                title = "内核私有审计日志开关已保存（待内核）",
-                detail = "设计为仅写私有审计、不写 printk/磁盘；当前 feature 22 未接入，不会写任何内核日志。",
+                detail = "计数可能不完整；仅作只读提示，不能据此判断隐藏效果。",
             )
         }
 
+        val ranAt = System.currentTimeMillis()
+        val scanTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(ranAt))
+        val baseLines = buildList {
+            add(SelfCheckScanLine("自检时间", scanTime, "管理器本地时钟"))
+            add(SelfCheckScanLine("Root 权限", if (root) "可用（只读命令）" else "不可用", "id（只读）"))
+            add(SelfCheckScanLine("管理器授权", if (rt.managerAuthorized) "isManager=true" else "isManager=false", "Natives.isManager（只读）"))
+            add(SelfCheckScanLine("ksud 版本", rt.ksudVersion.ifBlank { "未读取" }, "${getKsuDaemonPath()} --version（只读）"))
+            if (signing != null) {
+                add(SelfCheckScanLine("管理器 APK 签名", "${signing.size} 字节 / ${signing.sha256.take(16)}…", "PackageManager GET_SIGNING_CERTIFICATES（只读）"))
+            } else {
+                add(SelfCheckScanLine("管理器 APK 签名", "未读取", "PackageManager GET_SIGNING_CERTIFICATES（只读）"))
+            }
+            add(
+                SelfCheckScanLine(
+                    "启动入口回读",
+                    launcher?.actualMode?.let { NyxLauncherManager.displayNameFor(it) } ?: "不一致/未知",
+                    "PackageManager getComponentEnabledSetting（只读回读）",
+                ),
+            )
+            add(
+                SelfCheckScanLine(
+                    "启动入口配置",
+                    NyxLauncherManager.displayNameFor(config.launcherMode),
+                    "管理器本地配置（非回读）",
+                ),
+            )
+            NyxLauncherManager.ALL_ALIASES.forEach { alias ->
+                val value = when {
+                    launcher == null -> "回读失败"
+                    alias in launcher.enabledAliases -> "启用"
+                    else -> "禁用"
+                }
+                add(SelfCheckScanLine("启动别名 $alias", value, "PackageManager 回读"))
+            }
+            rt.detectors.forEach { detector ->
+                val mode = config.detectors.firstOrNull { it.packageName == detector.packageName }?.mode?.displayName
+                    ?: "已不在检测器列表"
+                val runtimeState = when {
+                    detector.running == null && detector.foreground == null -> "运行/前台未知"
+                    detector.triggered -> detector.triggerReason
+                    else -> "未命中"
+                }
+                add(
+                    SelfCheckScanLine(
+                        "检测器 ${detector.label.ifBlank { detector.packageName }}",
+                        "模式=$mode；${if (detector.installed) "已安装" else "未安装/未解析"}；UID=${detector.uid ?: "未解析"}；$runtimeState",
+                        detector.resolutionSource.ifBlank { "只读探测" },
+                    ),
+                )
+            }
+        }
+        val allScan = baseLines + scanData.lines
         val summary = buildString {
             val high = findings.count { it.severity == SelfCheckSeverity.HIGH }
             val warn = findings.count { it.severity == SelfCheckSeverity.WARN }
             val info = findings.count { it.severity == SelfCheckSeverity.INFO }
             append("只读自检完成：${findings.size} 项发现（HIGH $high / WARN $warn / INFO $info）。")
-            append("BLOCKED/待内核项不计为已生效。")
-            if (!root) append(" 无 root，运行/前台与内核扫描不完整。")
+            append("结论仅来自本次实际扫描；未扫描/不可用项不会显示为通过。")
+            if (!root) append(" 无 root，内核/检测器运行状态读取不完整。")
         }
-        val baseLines = buildList {
-            add(SelfCheckScanLine("Root 权限", if (root) "可用（只读命令）" else "不可用", "id（只读）"))
-            add(SelfCheckScanLine("管理器授权", if (rt.managerAuthorized) "isManager=true" else "isManager=false", "Natives.isManager（只读）"))
-            add(SelfCheckScanLine("ksud 版本", rt.ksudVersion, "${getKsuDaemonPath()} --version（只读）"))
-            add(SelfCheckScanLine("ksud nyx 接口", rt.ksudNyxProbe, "ksud nyx status --json（只读探测；不执行策略）"))
-            rt.signing?.let { signing ->
-                add(SelfCheckScanLine("管理器 APK 签名", "${signing.size} 字节 / ${signing.sha256.take(16)}…", "PackageManager GET_SIGNING_CERTIFICATES（只读）"))
-            }
-            add(SelfCheckScanLine("Chopin 判定", "${rt.chopin.summary}；${rt.chopin.strictReason}", "见 Chopin 证据"))
-            rt.detectors.forEach { detector ->
-                val state = when {
-                    detector.running == null && detector.foreground == null -> "运行/前台未知"
-                    detector.triggered -> detector.triggerReason
-                    else -> "未命中"
-                }
-                add(SelfCheckScanLine("检测器 ${detector.label}", "${if (detector.installed) "已安装" else "未安装/未解析"}；$state", detector.resolutionSource.ifBlank { "只读探测" }))
-            }
-        }
-        val allScan = baseLines + scanData.lines
         SelfCheckResult(
             rootAvailable = root,
-            ranAt = System.currentTimeMillis(),
+            ranAt = ranAt,
             findings = findings,
             summary = summary,
             scan = allScan,
-            kernel = kernelProbe,
-            chopin = rt.chopin,
             detectors = rt.detectors,
         )
     }

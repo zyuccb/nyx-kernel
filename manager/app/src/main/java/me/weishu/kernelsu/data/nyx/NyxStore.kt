@@ -82,6 +82,27 @@ class NyxStore(context: Context) {
     @Suppress("DEPRECATION")
     fun resolvePackageUid(packageName: String): Int? = resolvePackage(packageName).uid
 
+    /**
+     * 当前配置是否至少有一个“触发本地策略”检测器同时具备：
+     * 已发布策略中的同包名 BLACK 目标、存在的模板、当前解析成功且匹配的 UID。
+     * 监测服务与 ViewModel 共用此判断，避免只有模式却无有效目标时运行前台监测。
+     */
+    fun hasEligibleTriggerTarget(config: NyxControlConfig): Boolean {
+        val triggers = config.localTriggerDetectors
+        if (triggers.isEmpty()) return false
+        val policy = loadPolicyState().published
+        return triggers.any triggerLoop@{ detector ->
+            val target = policy.targets.firstOrNull {
+                it.packageName == detector.packageName && it.list == PolicyList.BLACK
+            } ?: return@triggerLoop false
+            if (target.template.isNullOrBlank() || policy.templates.none { it.id == target.template }) {
+                return@triggerLoop false
+            }
+            val uid = resolvePackage(detector.packageName).uid ?: return@triggerLoop false
+            uid in target.uids
+        }
+    }
+
     fun validatePolicyBindings(policy: PolicyDocument): List<String> =
         NyxValidator.validateBindings(policy) { resolvePackage(it) }
 
@@ -120,15 +141,14 @@ class NyxStore(context: Context) {
     // ---------------------------------------------------------------------
 
     private fun defaultPolicyState(): NyxPolicyState {
-        // 解析走完整路径（PackageManager + root pm 回退）；解析失败时保留 10223 仅作占位，
-        // 绑定校验会失败、发布被拒，UI 必须显示“未解析/绑定失败”，绝不当作默认成功。
+        // 解析走完整路径（PackageManager + root pm 回退）；解析失败时默认策略不生成目标，
+        // 绝不以固定占位 UID（如 10223）冒充绑定成功。
         val uid = resolvePackage(NYX_DEFAULT_DETECTOR_PACKAGE).uid
         val published = defaultPolicyDocument(version = 1, chunqiuUid = uid)
         return NyxPolicyState(
             published = published,
             draft = published.copy(version = published.version + 1),
             lastGood = null,
-            pendingKernelApply = false,
         )
     }
 
@@ -168,12 +188,10 @@ class NyxStore(context: Context) {
         val lastGood = readPolicy(KEY_POLICY_LAST_GOOD)
             ?.takeIf { NyxValidator.validatePolicy(it).isEmpty() }
             ?.takeIf { it.version < published.version }
-        val pending = controlPrefs.getBoolean(KEY_POLICY_PENDING, false)
         return NyxPolicyState(
             published = published,
             draft = draft,
             lastGood = lastGood,
-            pendingKernelApply = pending,
         )
     }
 
@@ -213,7 +231,6 @@ class NyxStore(context: Context) {
                 } else {
                     remove(KEY_POLICY_LAST_GOOD)
                 }
-                putBoolean(KEY_POLICY_PENDING, state.pendingKernelApply)
             }
             .commit()
         return emptyList()
@@ -304,11 +321,14 @@ class NyxStore(context: Context) {
     fun applyRescueBundle(bundle: NyxRescueBundle): List<String> {
         val errors = (NyxValidator.validateRescue(bundle) + validateRescueBindings(bundle)).distinct()
         if (errors.isNotEmpty()) return errors
+        // 切回仅观察模式：恢复快照不得自动触发本地动作（不开启自动增强/自动触发）。
         val safeConfig = bundle.config.copy(
             silentDegradeEnabled = false,
+            minimalExposureEnabled = false,
             transientSnapshotEnabled = false,
             localPolicyActionsEnabled = false,
             gateOffRequestedAt = null,
+            detectors = bundle.config.detectors.map { it.copy(mode = DetectorMode.OBSERVE) },
         )
         val configErrors = NyxValidator.validateConfig(safeConfig)
         if (configErrors.isNotEmpty()) return configErrors
@@ -316,7 +336,6 @@ class NyxStore(context: Context) {
             published = bundle.publishedPolicy,
             draft = bundle.draftPolicy,
             lastGood = bundle.lastGoodPolicy,
-            pendingKernelApply = true,
         )
         val stateErrors = validatePolicyState(policyState)
         if (stateErrors.isNotEmpty()) return stateErrors
@@ -330,7 +349,6 @@ class NyxStore(context: Context) {
                 } else {
                     remove(KEY_POLICY_LAST_GOOD)
                 }
-                putBoolean(KEY_POLICY_PENDING, true)
             }
             .commit()
         return emptyList()
@@ -382,6 +400,7 @@ class NyxStore(context: Context) {
             dynamicHookUnloadEnabled = false,
             printkFilterEnabled = false,
             gateOffRequestedAt = now,
+            detectors = current.detectors.map { it.copy(mode = DetectorMode.OBSERVE) },
         )
         val errors = NyxValidator.validateConfig(safeConfig)
         if (errors.isNotEmpty()) return errors
@@ -409,7 +428,6 @@ class NyxStore(context: Context) {
         private const val KEY_POLICY_PUBLISHED = "policy_published_schema1"
         private const val KEY_POLICY_DRAFT = "policy_draft_schema1"
         private const val KEY_POLICY_LAST_GOOD = "policy_last_good_schema1"
-        private const val KEY_POLICY_PENDING = "policy_pending_kernel_apply_schema1"
         private const val KEY_AUTO_RESCUE = "auto_rescue_schema1"
         private const val KEY_AUDIT = "audit_entries_schema1"
     }

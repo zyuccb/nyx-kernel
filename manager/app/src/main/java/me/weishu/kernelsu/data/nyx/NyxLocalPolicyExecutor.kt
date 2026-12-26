@@ -10,7 +10,6 @@ enum class LocalActionStatus {
     EXECUTED,
     REFUSED,
     FAILED,
-    PENDING_KERNEL,
 }
 
 val LocalActionStatus.displayName: String
@@ -18,7 +17,6 @@ val LocalActionStatus.displayName: String
         LocalActionStatus.EXECUTED -> "已执行（回读验证）"
         LocalActionStatus.REFUSED -> "已拒绝"
         LocalActionStatus.FAILED -> "失败/无法确认"
-        LocalActionStatus.PENDING_KERNEL -> "待内核（未执行）"
     }
 
 data class LocalActionOutcome(
@@ -32,7 +30,7 @@ data class LocalActionOutcome(
 /**
  * 管理器侧真实动作执行器（D-5）：
  * - 只有 revoke_su / umount_modules 调用既有 Natives profile API；audit_only 只记录；
- * - 其他动作一律返回 PENDING_KERNEL，不伪造；
+ * - 其他动作一律拒绝，不伪造、不进入任何“待内核”状态；
  * - 执行前重新解析包↔UID 并确认仍在绑定列表；管理器未授权/绑定失效/内核特性不支持则拒绝；
  * - revoke_su 只影响未来 su 授权，不终止当前 root 会话；umount_modules 只影响模块挂载视图，
  *   不隐藏已加载模块、不卸载现有挂载；两者均回读验证，失败如实报 FAILED/REFUSED。
@@ -63,16 +61,13 @@ class NyxLocalPolicyExecutor(context: Context) {
                 action = action,
                 packageName = target.packageName,
                 uid = uid,
-                status = if (action.managerSideSupported) LocalActionStatus.REFUSED else LocalActionStatus.PENDING_KERNEL,
-                detail = if (action.managerSideSupported) detail else "待内核（未执行）：${action.displayName}",
+                status = LocalActionStatus.REFUSED,
+                detail = if (action.managerSideSupported) detail else "$detail；动作 ${action.name.lowercase()} 没有管理器可执行路径，已拒绝。",
             )
         }
 
         if (!config.localPolicyActionsEnabled) {
             return@withContext refuseAll("管理器本地策略动作未开启（localPolicyActionsEnabled=false）；未执行。")
-        }
-        if (config.gateOffRequestedAt != null) {
-            return@withContext refuseAll("已记录 gate-off 请求；自动执行已停止，未执行。")
         }
         if (target.packageName == appContext.packageName) {
             return@withContext refuseAll("拒绝对管理器自身执行本地 profile 动作。")
@@ -113,8 +108,8 @@ class NyxLocalPolicyExecutor(context: Context) {
                         action = action,
                         packageName = target.packageName,
                         uid = resolution.uid,
-                        status = LocalActionStatus.PENDING_KERNEL,
-                        detail = "待内核（未执行）：${action.displayName}；管理器不会伪造该动作。",
+                        status = LocalActionStatus.REFUSED,
+                        detail = "动作 ${action.name.lowercase()} 没有管理器可执行路径；已拒绝，未执行。",
                     ),
                 )
             }
