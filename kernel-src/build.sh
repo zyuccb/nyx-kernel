@@ -1,24 +1,104 @@
 #!/bin/bash
-# Nyx kernel build script for chopin (Redmi Note 10 Pro)
-# toolchain: proton-clang (clang 14) + aarch64-linux-gnu binutils
-set -e
-cd "$(dirname "$0")/.."
+# NYX kernel build script for chopin (Redmi Note 10 Pro)
+#
+# Base:   ChopinKernels/android_kernel_chopin_android_T @ 0647a49c9 (Linux 4.14.186)
+# Kernel: SukiSU-Nova builtin-new @ 5a3ec414 + SUSFS inline hooks
+# Manager identity: NYX manager v1.0.5-nyx (com.nyx.manager)
+#
+# Usage (cwd MUST be the root of the clean Chopin source tree):
+#
+#   git apply kernel-src/nyx-kernel-changes.patch     # done by CI/manually
+#   cp kernel-src/nyx_defconfig out/.config            # optional; script does it
+#   TOOLCHAIN=/opt/kf-toolchain/bin ./kernel-src/build.sh
+#
+# This script ONLY builds.  It never applies the kernel patch.
+# Output: out/arch/arm64/boot/Image.gz
+set -euo pipefail
 
-TOOLCHAIN=${TOOLCHAIN:-/root/proton-clang/bin}
-export PATH="$TOOLCHAIN:$PATH"
+ROOT="$(pwd)"
 
-mkdir -p out
-cp kernel/nyx_defconfig out/.config
+# --- sanity: are we in the patched Chopin source tree? -----------------------
+if [ ! -f "$ROOT/Makefile" ] || [ ! -d "$ROOT/arch/arm64" ]; then
+    echo "ERROR: run this script from the root of the Chopin kernel source tree" >&2
+    exit 1
+fi
+if [ ! -f "$ROOT/drivers/kernelsu/ksu.c" ]; then
+    echo "ERROR: drivers/kernelsu/ksu.c missing; apply kernel-src/nyx-kernel-changes.patch first" >&2
+    exit 1
+fi
+if [ ! -f "$ROOT/fs/susfs.c" ]; then
+    echo "ERROR: fs/susfs.c missing; apply kernel-src/nyx-kernel-changes.patch first" >&2
+    exit 1
+fi
+if ! grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' "$ROOT/drivers/kernelsu/Makefile"; then
+    echo "ERROR: drivers/kernelsu/Makefile has no NYX identity; apply the NYX combined patch" >&2
+    exit 1
+fi
 
-MAKE_COMMON="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
-OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
-CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+# --- toolchain ----------------------------------------------------------------
+if [ -z "${TOOLCHAIN:-}" ] && [ -x /opt/kf-toolchain/bin/clang ]; then
+    TOOLCHAIN=/opt/kf-toolchain/bin
+fi
+if [ -n "${TOOLCHAIN:-}" ]; then
+    [ -x "$TOOLCHAIN/clang" ] || { echo "ERROR: no clang in TOOLCHAIN=$TOOLCHAIN" >&2; exit 1; }
+    export PATH="$TOOLCHAIN:$PATH"
+fi
+command -v clang >/dev/null 2>&1 || { echo "ERROR: clang not found (set TOOLCHAIN to the clang bin dir)" >&2; exit 1; }
+command -v ld.lld >/dev/null 2>&1 || { echo "ERROR: ld.lld not found (set TOOLCHAIN to the clang bin dir)" >&2; exit 1; }
 
-make $MAKE_COMMON olddefconfig
-make $MAKE_COMMON -j"$(nproc)" Image.gz \
-  KSU_EXPECTED_SIZE=764 \
-  KSU_EXPECTED_HASH=7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9 \
-  KSU_MANAGER_PACKAGE=com.nyx.manager
+# --- config -------------------------------------------------------------------
+OUT="${OUT:-out}"
+mkdir -p "$OUT"
+if [ -f "$OUT/.config" ]; then
+    echo "[nyx] using existing $OUT/.config"
+else
+    [ -f "$ROOT/kernel-src/nyx_defconfig" ] || { echo "ERROR: kernel-src/nyx_defconfig not found" >&2; exit 1; }
+    cp -f "$ROOT/kernel-src/nyx_defconfig" "$OUT/.config"
+    echo "[nyx] copied kernel-src/nyx_defconfig -> $OUT/.config"
+fi
 
-ls -l out/arch/arm64/boot/Image.gz
-md5sum out/arch/arm64/boot/Image.gz
+MAKE_ARGS=(
+    O="$OUT"
+    ARCH=arm64
+    CC=clang
+    CLANG_TRIPLE=aarch64-linux-gnu-
+    LD=ld.lld
+    AR=llvm-ar
+    NM=llvm-nm
+    OBJCOPY=llvm-objcopy
+    OBJDUMP=llvm-objdump
+    STRIP=llvm-strip
+)
+
+# NYX manager v1.0.5-nyx APK signing certificate (DER) binding.
+# These are also the defaults in drivers/kernelsu/Makefile; passing them here
+# makes the build explicit and guards against stale patch state.
+#   certificate DER size  : 764 bytes = 0x2fc
+#   certificate SHA-256   : 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+#   manager package name  : com.nyx.manager
+# KSU_VERSION is pinned to 41000: with network access Nova's Makefile derives
+# 30000 + GitHub-commit-count - 4001 = 30201, which is below NYX manager's
+# MINIMAL_SUPPORTED_KERNEL (32377); 41000 is Nova's own no-network fallback.
+KSU_PACKAGE_NAME="${KSU_PACKAGE_NAME:-com.nyx.manager}"
+KSU_EXPECTED_SIZE="${KSU_EXPECTED_SIZE:-0x2fc}"
+KSU_EXPECTED_HASH="${KSU_EXPECTED_HASH:-7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9}"
+KSU_VERSION="${KSU_VERSION:-41000}"
+
+echo "[nyx] clang: $(clang --version | head -n 1)"
+echo "[nyx] manager identity: package=$KSU_PACKAGE_NAME size=$KSU_EXPECTED_SIZE hash=$KSU_EXPECTED_HASH"
+echo "[nyx] KSU_VERSION=$KSU_VERSION"
+
+make "${MAKE_ARGS[@]}" olddefconfig
+
+make "${MAKE_ARGS[@]}" -j"${JOBS:-$(nproc)}" CONFIG_NO_ERROR_ON_MISMATCH=y \
+    KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME" \
+    KSU_EXPECTED_SIZE="$KSU_EXPECTED_SIZE" \
+    KSU_EXPECTED_HASH="$KSU_EXPECTED_HASH" \
+    KSU_VERSION="$KSU_VERSION" \
+    Image.gz
+
+IMG="$OUT/arch/arm64/boot/Image.gz"
+[ -s "$IMG" ] || { echo "ERROR: build finished without $IMG" >&2; exit 1; }
+ls -l "$IMG"
+md5sum "$IMG"
+sha256sum "$IMG"

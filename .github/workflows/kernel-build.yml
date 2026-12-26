@@ -1,0 +1,174 @@
+name: Build NYX Kernel (chopin)
+
+# Cloud build for the NYX kernel base:
+#   clean Chopin 4.14.186 @0647a49c9 + NYX combined patch (SukiSU-Nova builtin-new
+#   @5a3ec414 + SUSFS + NYX manager identity). Produces Image.gz, the resolved
+#   config, build.log and SHA256SUMS only. It never touches a device or partition.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kernel/nova-base
+    paths:
+      - ".github/workflows/kernel-build.yml"
+      - "kernel-src/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/kernel-build.yml"
+      - "kernel-src/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      SRC_URL: https://github.com/zyuccb/kernelforge/releases/download/src-v1/chopin-4.14.186-pure-src.tar.gz
+      SRC_SHA256: 1b7cf89608b2e15d234f72b3dd7bfdd71a99a7fed249cd230ae2501f465a6fec
+      TOOLCHAIN: ${{ github.workspace }}/kf-toolchain/bin
+      JOBS: "2"
+      KSU_VERSION: "41000"
+      KSU_PACKAGE_NAME: com.nyx.manager
+      KSU_EXPECTED_SIZE: "0x2fc"
+      KSU_EXPECTED_HASH: 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+    steps:
+      - name: Checkout NYX kernel branch
+        uses: actions/checkout@v4
+        with:
+          # For pull_request runs the workflow lives on the base branch but we
+          # must build the PR head (this branch), not the synthetic merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+
+      - name: Install clang-13 and kernel build dependencies
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            clang-13 lld-13 llvm-13 \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi gcc-aarch64-linux-gnu \
+            binutils gcc make git libssl-dev libelf-dev bc bison flex python3 perl \
+            cpio xz-utils gzip tar ca-certificates curl patch file
+          clang-13 --version | head -n 2
+          ld.lld-13 --version | head -n 1
+
+      - name: Prepare clang-13 toolchain directory
+        run: |
+          set -euo pipefail
+          TC="$TOOLCHAIN"
+          mkdir -p "$TC"
+          # clang/lld/llvm-13 tools mapped to the unversioned names build.sh expects.
+          for t in clang clang++ ld.lld lld llvm-ar llvm-nm llvm-objcopy llvm-objdump \
+                   llvm-strip llvm-as llvm-readelf llvm-readobj llvm-size \
+                   llvm-symbolizer llvm-strings llvm-ranlib llvm-cov llvm-profdata \
+                   llvm-link opt llc lli; do
+            if [ -x "/usr/bin/$t-13" ]; then
+              ln -sf "/usr/bin/$t-13" "$TC/$t"
+            fi
+          done
+          # Cross binutils (available in /usr/bin as well; mirrored for completeness).
+          for p in aarch64-linux-gnu arm-linux-gnueabi; do
+            for t in addr2line ar as c++filt dwp elfedit gprof ld ld.bfd nm objcopy \
+                     objdump ranlib readelf size strings strip; do
+              if [ -x "/usr/bin/$p-$t" ]; then
+                ln -sf "/usr/bin/$p-$t" "$TC/$p-$t"
+              fi
+            done
+          done
+          if [ -x /usr/bin/aarch64-linux-gnu-gcc ]; then
+            ln -sf /usr/bin/aarch64-linux-gnu-gcc "$TC/aarch64-linux-gnu-gcc"
+          fi
+          "$TC/clang" --version | head -n 2
+          "$TC/ld.lld" --version | head -n 1
+          ls -l "$TC" | head -n 10
+
+      - name: Fetch and verify pinned Chopin source
+        run: |
+          set -euo pipefail
+          SRC_TAR="$RUNNER_TEMP/chopin-4.14.186-pure-src.tar.gz"
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$SRC_TAR" "$SRC_URL"
+          echo "$SRC_SHA256  $SRC_TAR" | sha256sum -c -
+          rm -rf source
+          mkdir -p source
+          tar -xzf "$SRC_TAR" -C source --strip-components=1
+          test -f source/Makefile
+          test -f source/arch/arm64/Makefile
+          rm -f "$SRC_TAR"
+          cp -a kernel-src source/kernel-src
+          echo "source extraction OK: $(du -sh source | awk '{print $1}')"
+
+      - name: Apply NYX combined kernel patch
+        run: |
+          set -euo pipefail
+          cd source
+          git apply --check --whitespace=nowarn kernel-src/nyx-kernel-changes.patch
+          git apply --whitespace=nowarn kernel-src/nyx-kernel-changes.patch
+          test -f drivers/kernelsu/ksu.c
+          test -f fs/susfs.c
+          grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' drivers/kernelsu/Makefile
+          grep -q '^CONFIG_KSU=y' kernel-src/nyx_defconfig
+          echo "patch applied OK"
+
+      - name: Build Image.gz
+        shell: bash
+        run: |
+          set -o pipefail
+          cd source
+          bash kernel-src/build.sh 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          test -s out/arch/arm64/boot/Image.gz
+
+      - name: Collect build artifacts
+        if: always()
+        run: |
+          set -u
+          mkdir -p artifacts
+          [ -f build.log ] && cp -f build.log artifacts/build.log || true
+          [ -f source/out/arch/arm64/boot/Image.gz ] && cp -f source/out/arch/arm64/boot/Image.gz artifacts/Image.gz || true
+          [ -f source/out/.config ] && cp -f source/out/.config artifacts/config || true
+          [ -f source/kernel-src/nyx_defconfig ] && cp -f source/kernel-src/nyx_defconfig artifacts/nyx_defconfig || true
+          if [ -f source/drivers/kernelsu/Makefile ]; then
+            grep -E '^(KSU_PACKAGE_NAME|KSU_EXPECTED_SIZE|KSU_EXPECTED_HASH|KSU_VERSION)' \
+              source/drivers/kernelsu/Makefile > artifacts/ksu-identity.txt 2>/dev/null || true
+          fi
+          {
+            echo "repository=${{ github.repository }}"
+            echo "run_id=${{ github.run_id }}"
+            echo "run_attempt=${{ github.run_attempt }}"
+            echo "run_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "event=${{ github.event_name }}"
+            echo "sha=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "source_archive_sha256=$SRC_SHA256"
+            echo "date_utc=$(date -u +%FT%TZ)"
+            if [ -f artifacts/Image.gz ]; then
+              echo "image_size=$(stat -c%s artifacts/Image.gz)"
+              echo "image_sha256=$(sha256sum artifacts/Image.gz | awk '{print $1}')"
+            else
+              echo "image=missing"
+            fi
+            if [ -f build.log ]; then
+              echo "build_log_lines=$(wc -l < build.log)"
+              echo "build_log_tail:"
+              tail -n 15 build.log | sed 's/^/  /'
+            fi
+          } > artifacts/build-info.txt
+          (cd artifacts && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS) || true
+          echo '=== artifacts ==='
+          ls -l artifacts/ || true
+          echo '=== SHA256SUMS ==='
+          cat artifacts/SHA256SUMS || true
+          echo '=== build-info.txt ==='
+          cat artifacts/build-info.txt || true
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyx-kernel-image
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
