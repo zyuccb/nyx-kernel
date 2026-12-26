@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.executemoduleaction
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.Context
 import android.os.Environment
 import android.os.Handler
@@ -43,7 +45,7 @@ fun ExecuteModuleActionEffect(
         val modules = repo.getModules().getOrDefault(emptyList())
         val moduleInfo = modules.find { info -> info.id == moduleId }
         if (moduleInfo == null) {
-            Toast.makeText(context, noModule.format(moduleId), Toast.LENGTH_SHORT).show()
+            stealthToast(context, noModule.format(moduleId), Toast.LENGTH_SHORT).show()
             onExit()
             return@LaunchedEffect
         }
@@ -52,7 +54,7 @@ fun ExecuteModuleActionEffect(
             return@LaunchedEffect
         }
         if (!moduleInfo.enabled || moduleInfo.update || moduleInfo.remove) {
-            Toast.makeText(context, moduleUnavailable.format(moduleInfo.name), Toast.LENGTH_SHORT).show()
+            stealthToast(context, moduleUnavailable.format(moduleInfo.name), Toast.LENGTH_SHORT).show()
             onExit()
             return@LaunchedEffect
         }
@@ -83,7 +85,7 @@ fun ExecuteModuleActionEffect(
         }
         if (actionResult) {
             if (fromShortcut) {
-                Toast.makeText(
+                stealthToast(
                     context,
                     moduleActionSuccess,
                     Toast.LENGTH_SHORT
@@ -108,7 +110,7 @@ fun saveLog(
                 "KernelSU_module_action_log_${date}.log"
             )
             file.writeText(logContent.toString())
-            Toast.makeText(context, "Log saved to ${file.absolutePath}", Toast.LENGTH_SHORT).show()
+            stealthToast(context, "Log saved to ${file.absolutePath}", Toast.LENGTH_SHORT).show()
         }
     }
 }

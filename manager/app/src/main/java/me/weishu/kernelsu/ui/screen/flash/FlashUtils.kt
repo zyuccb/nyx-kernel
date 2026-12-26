@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.flash
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -196,7 +198,7 @@ fun saveLog(
                 "KernelSU_install_log_${date}.log"
             )
             file.writeText(logContent.toString())
-            Toast.makeText(context, "Log saved to ${file.absolutePath}", Toast.LENGTH_SHORT).show()
+            stealthToast(context, "Log saved to ${file.absolutePath}", Toast.LENGTH_SHORT).show()
         }
     }
 }

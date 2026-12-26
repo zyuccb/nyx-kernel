@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.module
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.annotation.SuppressLint
 import android.app.Activity.RESULT_OK
 import android.content.Intent
@@ -236,7 +238,7 @@ fun ModulePagerMaterial(
     LaunchedEffect(effect) {
         when (effect) {
             is ModuleEffect.Toast -> {
-                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                stealthToast(context, effect.message, Toast.LENGTH_SHORT).show()
                 actions.onConsumeEffect()
             }
 

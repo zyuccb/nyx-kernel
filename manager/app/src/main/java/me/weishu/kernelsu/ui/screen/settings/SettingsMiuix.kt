@@ -426,6 +426,25 @@ fun SettingPagerMiuix(
                             .fillMaxWidth(),
                     ) {
                         ArrowPreference(
+                            title = "安全与策略",
+                            summary = "启动安全 · 春秋检测 · 策略热更新 · 自检与救援",
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Policy,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = "安全与策略",
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            onClick = { navigator.push(Route.Nyx) }
+                        )
+                    }
+                    Card(
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        ArrowPreference(
                             title = stringResource(id = R.string.send_log),
                             startAction = {
                                 Icon(

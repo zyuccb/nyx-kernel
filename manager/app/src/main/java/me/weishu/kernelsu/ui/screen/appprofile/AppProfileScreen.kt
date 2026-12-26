@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.appprofile
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +81,7 @@ fun AppProfileScreen(uid: Int) {
             if (uiMode == UiMode.Material) {
                 snackbarHost.showSnackbar(message)
             } else {
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                stealthToast(context, message, Toast.LENGTH_SHORT).show()
             }
         }
     }

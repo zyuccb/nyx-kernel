@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.home
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -65,7 +67,7 @@ fun HomePager(
                 delay(30_000)
                 withContext(Dispatchers.Main) {
                     loadingDialog.hide()
-                    Toast.makeText(context, R.string.jailbreak_timeout, Toast.LENGTH_LONG).show()
+                    stealthToast(context, R.string.jailbreak_timeout, Toast.LENGTH_LONG).show()
                 }
             }
         },

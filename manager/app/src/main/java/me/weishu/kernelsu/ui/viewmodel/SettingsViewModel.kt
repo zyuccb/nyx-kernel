@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.viewmodel
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.system.OsConstants
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -277,13 +279,13 @@ class SettingsViewModel(
                 0 -> {}
                 -OsConstants.EAGAIN -> {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(ksuApp, R.string.settings_selinux_hide_reboot_required,
+                        stealthToast(ksuApp, R.string.settings_selinux_hide_reboot_required,
                             Toast.LENGTH_LONG).show()
                     }
                 }
                 else -> {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(ksuApp, ksuApp.getString(R.string.settings_selinux_hide_failed, status),
+                        stealthToast(ksuApp, ksuApp.getString(R.string.settings_selinux_hide_failed, status),
                             Toast.LENGTH_LONG).show()
                     }
                 }

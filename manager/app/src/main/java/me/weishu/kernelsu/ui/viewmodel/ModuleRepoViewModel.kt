@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.viewmodel
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
@@ -127,7 +129,7 @@ class ModuleRepoViewModel(
                     refreshSearchResults()
                 }.onFailure { e ->
                     Log.e(TAG, "fetch modules failed", e)
-                    Toast.makeText(
+                    stealthToast(
                         ksuApp,
                         ksuApp.getString(R.string.network_offline), Toast.LENGTH_SHORT
                     ).show()

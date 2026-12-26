@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.install
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
@@ -122,7 +124,7 @@ fun InstallScreen() {
                     lkmSelection = LkmSelection.LkmUri(uri)
                 } else {
                     lkmSelection = LkmSelection.KmiNone
-                    Toast.makeText(context, R.string.install_only_support_ko_file, Toast.LENGTH_SHORT).show()
+                    stealthToast(context, R.string.install_only_support_ko_file, Toast.LENGTH_SHORT).show()
                 }
             }
         }

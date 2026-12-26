@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.webui
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.app.Activity
 import android.content.pm.ApplicationInfo
 import android.os.Handler
@@ -158,7 +160,7 @@ class WebViewInterface(private val state: WebUIState) {
     @JavascriptInterface
     fun toast(msg: String) {
         webView?.post {
-            webView?.let { Toast.makeText(it.context, msg, Toast.LENGTH_SHORT).show() }
+            webView?.let { stealthToast(it.context, msg, Toast.LENGTH_SHORT).show() }
         }
     }
 

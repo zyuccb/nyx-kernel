@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.component.uninstalldialog
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +46,7 @@ fun UninstallDialogMiuix(
         RESTORE_STOCK_IMAGE
     )
     val showTodo = {
-        Toast.makeText(context, "TODO", Toast.LENGTH_SHORT).show()
+        stealthToast(context, "TODO", Toast.LENGTH_SHORT).show()
     }
     val showConfirmDialog = remember(show) { mutableStateOf(false) }
     val runType = remember(show) { mutableStateOf<UninstallType?>(null) }

@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.util.module
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
@@ -107,7 +109,7 @@ object Shortcut {
 
         if (hasPinned) {
             Log.d(TAG, "$logPrefix: detected existing pinned shortcut, updating only")
-            Toast.makeText(context, context.getString(R.string.module_shortcut_updated), Toast.LENGTH_SHORT).show()
+            stealthToast(context, context.getString(R.string.module_shortcut_updated), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -131,7 +133,7 @@ object Shortcut {
         }
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
             Log.w(TAG, "$logPrefix: requestPinShortcut not supported on this launcher")
-            Toast.makeText(
+            stealthToast(
                 context,
                 context.getString(R.string.module_shortcut_not_supported),
                 Toast.LENGTH_LONG
@@ -151,7 +153,7 @@ object Shortcut {
 
         if (pinned) {
             Log.d(TAG, "$logPrefix: pinned shortcut created successfully for moduleId=$moduleId")
-            Toast.makeText(
+            stealthToast(
                 context,
                 context.getString(R.string.module_shortcut_created),
                 Toast.LENGTH_SHORT
@@ -382,7 +384,7 @@ object Shortcut {
             else -> R.string.module_shortcut_permission_tip_default
         }
         Log.d(TAG, "showShortcutPermissionHint: state=$state, messageRes=$messageRes")
-        Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_LONG).show()
+        stealthToast(context, context.getString(messageRes), Toast.LENGTH_LONG).show()
         if (state != ShortcutPermissionState.Granted) {
             Log.d(TAG, "showShortcutPermissionHint: state is not Granted, opening app details settings")
             openAppDetailsSettings(context)

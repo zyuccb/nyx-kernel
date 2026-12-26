@@ -12,6 +12,12 @@
 
     <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
+    <!-- 仅声明默认春秋检测器的包可见性；其他自定义检测器/策略目标由 root `pm list packages -U` 回退解析
+         （Android 11+ 包可见性会过滤未声明的第三方包）。不申请 QUERY_ALL_PACKAGES。 -->
+    <queries>
+        <package android:name="com.chunqiunativecheck" />
+    </queries>
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
@@ -79,6 +85,16 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- 仅在用户显式开启自动降级/瞬时快照且应用在前台时启动；不监听开机广播、不自动重启。 -->
+        <service
+            android:name=".ui.util.NyxMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="nyx_detector_monitor" />
+        </service>
+
         <receiver
             android:name=".magica.BootCompletedReceiver"
             android:directBootAware="true"
@@ -93,6 +109,22 @@
             </intent-filter>
         </receiver>
 
+        <!-- 救援入口：*#*#6969#*#* 只恢复默认启动别名并尝试打开主界面，不修改 gate/策略/内核。 -->
+        <receiver
+            android:name=".ui.util.NyxRecoveryReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <data
+                    android:host="6969"
+                    android:scheme="android_secret_code" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 5 个预声明启动别名：默认仅启用 NyxLauncher，运行时由 NyxLauncherManager 切换。
+             只改变桌面图标/入口名称，不改变包名、applicationId 或应用 label；全部关闭即隐藏。
+             恢复：*#*#6969#*#*、ADB 启动 MainActivity、或应用内恢复按钮。 -->
         <activity-alias
             android:name=".NyxLauncher"
             android:targetActivity="me.weishu.kernelsu.ui.MainActivity"
@@ -100,6 +132,58 @@
             android:enabled="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".NyxLauncherTools"
+            android:targetActivity="me.weishu.kernelsu.ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/nyx_launcher_tools">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".NyxLauncherDevice"
+            android:targetActivity="me.weishu.kernelsu.ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/nyx_launcher_device">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".NyxLauncherBackup"
+            android:targetActivity="me.weishu.kernelsu.ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/nyx_launcher_backup">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".NyxLauncherDiagnostics"
+            android:targetActivity="me.weishu.kernelsu.ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/nyx_launcher_diagnostics">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

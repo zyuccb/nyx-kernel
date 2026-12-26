@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.templateeditor
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +35,7 @@ fun TemplateEditorScreen(template: TemplateViewModel.TemplateInfo, readOnly: Boo
     val idInvalidError = stringResource(id = R.string.app_profile_template_id_invalid)
 
     fun showToast(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        stealthToast(context, message, Toast.LENGTH_SHORT).show()
     }
 
     fun finishEditing() {

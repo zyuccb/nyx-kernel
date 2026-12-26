@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Nyx</string>
+    <string name="nyx_launcher_tools" translatable="false">工具箱</string>
+    <string name="nyx_launcher_device" translatable="false">设备信息</string>
+    <string name="nyx_launcher_backup" translatable="false">备份与恢复</string>
+    <string name="nyx_launcher_diagnostics" translatable="false">系统诊断</string>
     <string name="home">Home</string>
     <string name="home_not_installed">Not installed</string>
     <string name="home_click_to_install">Tap to install</string>

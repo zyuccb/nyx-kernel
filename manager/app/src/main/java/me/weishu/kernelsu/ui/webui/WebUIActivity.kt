@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.webui
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -93,7 +95,7 @@ private fun MainContent(activity: ComponentActivity, onFinish: () -> Unit) {
     when (val event = webUIState.uiEvent) {
         is WebUIEvent.Error -> {
             LaunchedEffect(event) {
-                Toast.makeText(activity, event.message, Toast.LENGTH_SHORT).show()
+                stealthToast(activity, event.message, Toast.LENGTH_SHORT).show()
                 onFinish()
             }
         }

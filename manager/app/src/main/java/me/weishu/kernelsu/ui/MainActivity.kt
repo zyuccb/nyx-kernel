@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
@@ -77,6 +79,7 @@ import me.weishu.kernelsu.ui.screen.flash.FlashIt
 import me.weishu.kernelsu.ui.screen.flash.FlashScreen
 import me.weishu.kernelsu.ui.screen.home.HomePager
 import me.weishu.kernelsu.ui.screen.install.InstallScreen
+import me.weishu.kernelsu.ui.screen.nyx.NyxControlScreen
 import me.weishu.kernelsu.ui.screen.privacy.PrivacyCenterScreen
 import me.weishu.kernelsu.ui.screen.module.ModulePager
 import me.weishu.kernelsu.ui.screen.modulerepo.ModuleRepoDetailScreen
@@ -193,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.Main> { mainScreenEntry() }
                                 entry<Route.About> { AboutScreen() }
                                 entry<Route.Privacy> { PrivacyCenterScreen() }
+                                entry<Route.Nyx> { NyxControlScreen() }
                                 entry<Route.Sulog> { SulogScreen() }
                                 entry<Route.ColorPalette> { ColorPaletteScreen() }
                                 entry<Route.AppProfileTemplate> { AppProfileTemplateScreen() }
@@ -420,7 +424,7 @@ private fun ZipFileIntentHandler(
         activity.intent.type = null
 
         if (isSafeMode) {
-            Toast.makeText(context, context.getString(R.string.safe_mode_module_disabled), Toast.LENGTH_SHORT).show()
+            stealthToast(context, context.getString(R.string.safe_mode_module_disabled), Toast.LENGTH_SHORT).show()
         } else {
             zipUri = uri
             installDialog.showConfirm(

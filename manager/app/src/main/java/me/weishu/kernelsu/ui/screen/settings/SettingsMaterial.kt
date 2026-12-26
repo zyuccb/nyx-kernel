@@ -169,6 +169,21 @@ fun SettingPagerMaterial(
                 }
             )
 
+            SegmentedColumn(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                content = listOf {
+                    SegmentedListItem(
+                        onClick = { navigator.push(Route.Nyx) },
+                        headlineContent = { Text("安全与策略") },
+                        supportingContent = { Text("启动安全 · 春秋检测 · 策略热更新 · 自检与救援") },
+                        leadingContent = { Icon(Icons.Filled.Policy, null) },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        }
+                    )
+                }
+            )
+
             val profileTemplate = stringResource(id = R.string.settings_profile_template)
             KsuIsValid {
                 SegmentedColumn(

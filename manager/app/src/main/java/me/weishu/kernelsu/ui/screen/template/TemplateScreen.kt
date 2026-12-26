@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.template
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -57,7 +59,7 @@ fun AppProfileTemplateScreen() {
 
     val showToast: (String) -> Unit = { message ->
         scope.launch(Dispatchers.Main) {
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            stealthToast(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 

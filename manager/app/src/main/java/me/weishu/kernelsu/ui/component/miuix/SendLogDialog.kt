@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.component.miuix
 
+
+import me.weishu.kernelsu.ui.util.stealthToast
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -61,7 +63,7 @@ fun SendLogDialog(
             }
             loadingDialog.hide()
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, logSavedText, Toast.LENGTH_SHORT).show()
+                stealthToast(context, logSavedText, Toast.LENGTH_SHORT).show()
             }
         }
     }
