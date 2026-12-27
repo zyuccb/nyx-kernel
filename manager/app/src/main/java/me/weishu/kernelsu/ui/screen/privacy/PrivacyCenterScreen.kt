@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -247,10 +248,11 @@ private fun RealContent(
     SectionHeading(
         icon = Icons.Filled.Shield,
         title = "隐藏与隐身",
-        subtitle = "SUSFS 路径、SELinux 修改与本机提示/清理；能力来自当前内核的只读检测。",
+        subtitle = "SUSFS 路径、KSU 痕迹、SELinux 修改与本机提示/清理；每一项状态都来自本机实时回读。",
     )
     FileVaultCard(state = state, viewModel = viewModel)
     SelinuxCard(state = state, viewModel = viewModel)
+    KsuTraceCard(state = state, viewModel = viewModel)
     StealthCard(state = state, viewModel = viewModel)
 
     SectionHeading(
@@ -1242,6 +1244,203 @@ private fun SelinuxCard(
 }
 
 // ---------------------------------------------------------------------------
+// KSU traces
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun KsuTraceCard(
+    state: me.weishu.kernelsu.ui.viewmodel.PrivacyUiState,
+    viewModel: PrivacyCenterViewModel,
+) {
+    val traces = state.ksuTraces
+    val suVisible = traces?.suPathVisible
+    val runtime = traces?.suCompatEnabled
+    val persisted = traces?.suCompatPersisted
+    val rootSymbols = traces?.rootSymbolCount
+    val appSymbolsText = when (traces?.appKallsymsReadable) {
+        true -> "可读（${traces?.appSymbolCount ?: "?"} 个）"
+        false -> "不可读（权限拒绝/SELinux 禁读）"
+        null -> "未检测"
+    }
+    val otherSuPaths = traces?.visibleSuPaths.orEmpty().filter { it != "/system/bin/su" }
+    val selinuxLabel = when (state.selinuxFeature) {
+        "supported", "managed" -> "可用（${state.selinuxFeature}）"
+        "unsupported" -> "当前内核不支持"
+        "未检测" -> "待检测"
+        else -> state.selinuxFeature
+    }
+    val suTileValue = when {
+        traces == null -> "检测中"
+        traces.suPathVisible == true -> "可见"
+        else -> "已隐藏"
+    }
+    val suTileTone = when {
+        traces == null -> MaterialTheme.colorScheme.outline
+        traces.suPathVisible == true -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val compatTileValue = when (runtime) {
+        true -> "开启"
+        false -> "关闭"
+        null -> "未知"
+    }
+    val compatTileTone = when (runtime) {
+        true -> MaterialTheme.colorScheme.error
+        false -> MaterialTheme.colorScheme.primary
+        null -> MaterialTheme.colorScheme.outline
+    }
+    val symbolTileValue = when (rootSymbols) {
+        null -> "未知"
+        0 -> "0 个"
+        else -> "$rootSymbols 个"
+    }
+    val symbolTileTone = when {
+        rootSymbols == null -> MaterialTheme.colorScheme.outline
+        rootSymbols == 0 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+    var confirmDisable by remember { mutableStateOf(false) }
+
+    SectionCard(
+        title = "隐藏 KSU 痕迹",
+        subtitle = "真实切换 KSU 的 su_compat 并回读；不能隐藏的痕迹只如实列出，不提供假开关。",
+        icon = Icons.Filled.VisibilityOff,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HideStatTile("KSU su 路径", suTileValue, suTileTone, Modifier.weight(1f))
+            HideStatTile("su_compat", compatTileValue, compatTileTone, Modifier.weight(1f))
+            HideStatTile("root 符号", symbolTileValue, symbolTileTone, Modifier.weight(1f))
+        }
+        if (traces == null) {
+            Text(
+                "正在检测 KSU 痕迹…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            if (runtime == true) {
+                OutlinedButton(
+                    onClick = { confirmDisable = true },
+                    enabled = !state.busy && !state.loadingApps,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("关闭 su 兼容模式并隐藏 /system/bin/su")
+                }
+                Text(
+                    "关闭后，应用进程 stat 不到 /system/bin/su；依赖传统 su 的命令、脚本和其他 root 工具会失败。本管理器通过随包 ksud 取得 root，不依赖该路径，可在这里恢复。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (runtime == false) {
+                FilledTonalButton(
+                    onClick = { viewModel.setSuCompat(true) },
+                    enabled = !state.busy && !state.loadingApps,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("恢复 su 兼容模式")
+                }
+                Text(
+                    "当前 su_compat 已关闭：/system/bin/su 应从应用视角消失；依赖传统 su 的 root 工具在恢复前无法使用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "尚未读到 su_compat 状态，未提供切换按钮；请先刷新检测。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            if (runtime != null && persisted != null && runtime != persisted) {
+                Text(
+                    "运行时 su_compat=${if (runtime) "开启" else "关闭"}，保存配置=${if (persisted) "开启" else "关闭"}；重启后会按保存配置恢复。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (runtime == false && suVisible == true) {
+                Text(
+                    "注意：su_compat 已关闭，但 /system/bin/su 仍可被本应用 stat 到（可能是真实文件或其他组件提供）；本管理器无法移除它。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Text(
+                "仍然可见 / 不可控",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                buildString {
+                    append("• 管理器包（root 侧 pm 查询）：")
+                    append(traces.managerPackages.joinToString("、").ifBlank { "未读到" })
+                    append("。root 侧 pm 可枚举已安装包；本管理器不做改包名/伪装，也不卸载其他管理器。\n")
+                    append("• root 视角 KSU/SUSFS 符号：")
+                    append(rootSymbols?.let { "$it 个" } ?: "未读到")
+                    append("；普通应用读 /proc/kallsyms：").append(appSymbolsText)
+                    append("。当前内核无法在运行时隐藏 root 视角符号；源码中的编译期符号隐藏需刷入新内核才生效。\n")
+                    if (otherSuPaths.isNotEmpty()) {
+                        append("• 其他可见 su 路径：").append(otherSuPaths.joinToString("、"))
+                        append("。本卡片只切换 KSU 的 /system/bin/su。\n")
+                    }
+                    append("• SELinux 隐藏：").append(selinuxLabel)
+                    append("；adb_root：").append(triStateLabel(traces.adbRootEnabled))
+                    append("；sulog：").append(triStateLabel(traces.sulogEnabled))
+                    append("（后两项只读，不在此卡切换）。")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val scanTime = formatTime(traces.scannedAt)
+            Text(
+                buildString {
+                    append("检测时间：").append(scanTime)
+                    if (traces.scanError.isNotBlank()) append("；读取错误：").append(traces.scanError)
+                    append("。su 路径由本应用进程 stat/access；特性、符号与包列表由 root 实时读取。")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (traces.scanError.isNotBlank()) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+
+        if (confirmDisable) {
+            AlertDialog(
+                onDismissRequest = { confirmDisable = false },
+                title = { Text("关闭 su 兼容模式？") },
+                text = {
+                    Text(
+                        "这会真实关闭 KSU 的 su_compat 内核特性并保存配置：\n\n" +
+                            "• 应用进程将 stat 不到 /system/bin/su，传统 su 命令不可用；\n" +
+                            "• 依赖 su 的 root 工具、脚本和自动化会失败；\n" +
+                            "• 已运行的 root 进程不受影响；\n" +
+                            "• 本管理器通过随包 ksud 取得 root，不依赖该路径，可随时在本卡片恢复；\n" +
+                            "• 管理器包名、内核 root 符号等仍会存在，此操作不会隐藏它们。\n\n" +
+                            "成功后重启仍保持关闭；失败时不会显示假成功。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDisable = false
+                            viewModel.setSuCompat(false)
+                        },
+                    ) { Text("关闭并隐藏") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDisable = false }) { Text("取消") }
+                },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // B. Stealth
 // ---------------------------------------------------------------------------
 
@@ -1520,6 +1719,12 @@ private fun MessageBanner(text: String?, isError: Boolean, onDismiss: () -> Unit
 
 private fun formatTime(ms: Long): String =
     SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(ms))
+
+private fun triStateLabel(value: Boolean?): String = when (value) {
+    true -> "开启"
+    false -> "关闭"
+    null -> "未知"
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

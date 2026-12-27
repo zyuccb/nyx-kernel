@@ -19,6 +19,7 @@ import me.weishu.kernelsu.data.privacy.AppListResult
 import me.weishu.kernelsu.data.privacy.AppOption
 import me.weishu.kernelsu.data.privacy.AuthorizedApp
 import me.weishu.kernelsu.data.privacy.CmdOutcome
+import me.weishu.kernelsu.data.privacy.KsuTraceState
 import me.weishu.kernelsu.data.privacy.LeaseRecord
 import me.weishu.kernelsu.data.privacy.PrivacyRepository
 import me.weishu.kernelsu.data.privacy.PrivacyState
@@ -45,6 +46,7 @@ data class PrivacyUiState(
     val authorized: List<AuthorizedApp> = emptyList(),
     val authorizedNote: String = "",
     val susfs: SusfsInfo? = null,
+    val ksuTraces: KsuTraceState? = null,
     val selinuxFeature: String = "未检测",
     val selinuxEnabled: Boolean = false,
     val signingInfo: me.weishu.kernelsu.data.privacy.SigningInfo? = null,
@@ -122,6 +124,7 @@ class PrivacyCenterViewModel : ViewModel() {
                     authorized = emptyList(),
                     authorizedNote = "",
                     susfs = null,
+                    ksuTraces = null,
                     selinuxFeature = "未检测",
                     selinuxEnabled = false,
                     dynamicManagerEnabled = null,
@@ -186,6 +189,12 @@ class PrivacyCenterViewModel : ViewModel() {
             val feature = runCatching { getFeatureStatus("selinux_hide") }.getOrDefault("unsupported")
             val selinux = runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false)
             val susfs = runCatching { repo.probeSusfs() }.getOrNull()
+            val traces = runCatching { repo.scanKsuTraces() }.getOrElse {
+                KsuTraceState(
+                    scanError = "KSU 痕迹检测失败: ${it.message ?: it.javaClass.simpleName}",
+                    scannedAt = System.currentTimeMillis(),
+                )
+            }
             if (!isActive || session != currentSession) return@launch
             val current = _uiState.value
             if (current.opening) return@launch
@@ -208,6 +217,7 @@ class PrivacyCenterViewModel : ViewModel() {
                     selinuxFeature = feature,
                     selinuxEnabled = selinux,
                     susfs = susfs,
+                    ksuTraces = traces,
                 )
             }
         }
@@ -483,6 +493,58 @@ class PrivacyCenterViewModel : ViewModel() {
                     selinuxEnabled = actual,
                     notice = if ((status == 0 && actual == enabled) || status == -OsConstants.EAGAIN) text else null,
                     error = if ((status == 0 && actual == enabled) || status == -OsConstants.EAGAIN) null else text,
+                )
+            }
+        }
+    }
+
+    // ---- KSU trace hiding (real feature change, read back before success) ----
+
+    fun setSuCompat(enabled: Boolean) {
+        if (_uiState.value.busy || _uiState.value.loadingApps) return
+        if (_uiState.value.ksuTraces == null) {
+            _uiState.update {
+                it.copy(error = "尚未完成 KSU 痕迹检测，未执行 su_compat 切换。", notice = null)
+            }
+            return
+        }
+        viewModelScope.launch {
+            val startSession = session
+            _uiState.update {
+                it.copy(
+                    busy = true,
+                    busyLabel = if (enabled) "恢复 su 兼容模式" else "隐藏 /system/bin/su",
+                    error = null,
+                    notice = null,
+                )
+            }
+            val outcome = mutex.withLock {
+                withContext(Dispatchers.IO) {
+                    val result = repo.setSuCompat(enabled)
+                    val traces = runCatching { repo.scanKsuTraces() }.getOrNull()
+                    logReal(
+                        "隐藏 KSU 痕迹",
+                        if (enabled) {
+                            "恢复 su 兼容模式（/system/bin/su 重新可见）"
+                        } else {
+                            "关闭 su 兼容模式（隐藏 /system/bin/su）"
+                        },
+                        summary(result),
+                        result.ok,
+                    )
+                    result to traces
+                }
+            }
+            if (session != startSession || _uiState.value.opening) return@launch
+            syncActiveToUi()
+            val (result, traces) = outcome
+            _uiState.update {
+                it.copy(
+                    busy = false,
+                    busyLabel = "",
+                    ksuTraces = traces ?: it.ksuTraces,
+                    notice = if (result.ok) result.output.ifBlank { "su_compat 已切换并回读验证。" } else null,
+                    error = if (result.ok) null else result.output.ifBlank { "su_compat 切换失败。" },
                 )
             }
         }
