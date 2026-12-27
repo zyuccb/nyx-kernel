@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,7 +131,7 @@ private fun PrivacyCenterContent() {
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "KSU 痕迹 · su_compat · root 符号",
+                                "KSU 痕迹 · su_compat · SELinux 隐藏",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -160,6 +163,7 @@ private fun PrivacyCenterContent() {
                 subtitle = "逐项列出本应用视角与 root 视角的实际读数；不能隐藏的项目保持如实可见。",
             )
             KsuTraceCard(state = state, viewModel = viewModel)
+            SelinuxCard(state = state, viewModel = viewModel)
         }
     }
 }
@@ -311,7 +315,7 @@ private fun DetectionOverviewCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "只读检测；本页只提供真实且可回读的 su_compat 切换。",
+                        "只读检测；本页只提供真实且可回读的 su_compat 与 SELinux 隐藏切换。",
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                     )
@@ -371,7 +375,7 @@ private fun DetectionOverviewCard(
 }
 
 // ---------------------------------------------------------------------------
-// KSU trace detail + the only real hide action
+// KSU trace detail
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -520,7 +524,7 @@ private fun KsuTraceCard(
                     append("• SELinux 隐藏：").append(selinuxLabel)
                     append("；adb_root：").append(triStateLabel(traces.adbRootEnabled))
                     append("；sulog：").append(triStateLabel(traces.sulogEnabled))
-                    append("（后两项只读，不在此卡切换）。")
+                    append("（adb_root 与 sulog 只读；SELinux 隐藏使用下方独立开关）。")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -569,6 +573,100 @@ private fun KsuTraceCard(
                 },
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SELinux hide (independent card)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SelinuxCard(
+    state: PrivacyUiState,
+    viewModel: PrivacyCenterViewModel,
+) {
+    val featureAvailable = state.selinuxFeature == "supported" || state.selinuxFeature == "managed"
+    val badge = when {
+        state.selinuxFeature == "未检测" -> "待检测"
+        featureAvailable -> "可用"
+        else -> "当前内核不支持"
+    }
+    SectionCard(
+        title = "隐藏 SELinux 修改",
+        subtitle = "独立开关；不依赖旧版隐藏套件。",
+        icon = Icons.Filled.Security,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusPill(
+                text = badge,
+                tone = when {
+                    state.selinuxFeature == "未检测" -> MaterialTheme.colorScheme.outline
+                    featureAvailable -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.error
+                },
+            )
+            Text(
+                "功能状态：${state.selinuxFeature}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        SwitchRow(
+            title = if (state.selinuxEnabled) "隐藏 SELinux 修改：已开启" else "隐藏 SELinux 修改：已关闭",
+            subtitle = when {
+                state.selinuxFeature == "未检测" -> "尚未检测，刷新只读状态后再操作。"
+                featureAvailable -> "切换后回读内核实际状态；需要重启时（EAGAIN）会明确提示。"
+                else -> "当前内核不支持（feature selinux_hide 不可用），开关不可用。"
+            },
+            checked = state.selinuxEnabled,
+            onCheckedChange = { viewModel.setSelinuxHide(it) },
+            enabled = featureAvailable && !state.busy && !state.loading,
+        )
+        Text(
+            "成功与否以回读值为准：失败时不会显示你请求的值；写入被接受或返回 EAGAIN（需重启）时才会保存 feature 配置。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    enabled: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
     }
 }
 

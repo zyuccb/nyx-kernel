@@ -1,5 +1,6 @@
 package me.weishu.kernelsu.ui.viewmodel
 
+import android.system.OsConstants
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -15,11 +16,12 @@ import me.weishu.kernelsu.data.privacy.KsuTraceState
 import me.weishu.kernelsu.data.privacy.PrivacyRepository
 import me.weishu.kernelsu.data.privacy.SusfsInfo
 import me.weishu.kernelsu.ksuApp
+import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getFeatureStatus
 
 /**
  * State for the hiddenness-detection page only. Values are live trace readings
- * and the real su_compat switch; no fake success state is stored.
+ * and the real su_compat / SELinux hide switches; no fake success state is stored.
  */
 data class PrivacyUiState(
     val loading: Boolean = true,
@@ -88,10 +90,70 @@ class PrivacyCenterViewModel : ViewModel() {
     }
 
     /**
-     * The only mutating action on this page: really flips KSU's su_compat,
-     * saves it, then re-reads application visibility and root state. The
-     * repository performs the verification and automatically rolls back if the
-     * bundled ksud root channel would be lost.
+     * Restores the standalone SELinux-hide switch. Calls KSU's native toggle,
+     * saves the feature config when the kernel accepted it (or asked for a
+     * reboot with EAGAIN), then re-reads the real state before reporting.
+     */
+    fun setSelinuxHide(enabled: Boolean) {
+        val current = _uiState.value
+        if (current.loading || current.busy) return
+        if (current.selinuxFeature != "supported" && current.selinuxFeature != "managed") {
+            val message = when (current.selinuxFeature) {
+                "unsupported" -> "当前内核不支持隐藏 SELinux 修改（feature selinux_hide 不可用），未执行开关。"
+                "未检测" -> "尚未完成 SELinux 隐藏功能检测，未执行开关。"
+                else -> "当前无法确认 feature selinux_hide 可用（状态=${current.selinuxFeature}），未执行开关。"
+            }
+            _uiState.update { it.copy(error = message, notice = null) }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                busy = true,
+                busyLabel = if (enabled) "正在开启隐藏 SELinux 修改…" else "正在关闭隐藏 SELinux 修改…",
+                error = null,
+                notice = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val status = runCatching { Natives.setSelinuxHideEnabled(enabled) }.getOrDefault(-1)
+                val saveAttempted = status == 0 || status == -OsConstants.EAGAIN
+                val saved = saveAttempted && runCatching { execKsud("feature save") }.getOrDefault(false)
+                val actual = runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false)
+                val text = buildString {
+                    append(
+                        when (status) {
+                            0 -> "内核已接受"
+                            -OsConstants.EAGAIN -> "已写入，需重启后生效"
+                            else -> "内核拒绝（status=$status）"
+                        },
+                    )
+                    if (saveAttempted) {
+                        append(if (saved) "，配置已保存" else "，配置保存失败")
+                    }
+                    append("；当前回读=").append(actual)
+                }
+                Triple(status, actual, text)
+            }
+            val (status, actual, text) = result
+            val accepted = (status == 0 && actual == enabled) || status == -OsConstants.EAGAIN
+            _uiState.update {
+                it.copy(
+                    busy = false,
+                    busyLabel = "",
+                    selinuxEnabled = actual,
+                    notice = if (accepted) text else null,
+                    error = if (accepted) null else text,
+                )
+            }
+        }
+    }
+
+    /**
+     * The real su_compat switch: flips KSU's su_compat, saves it, then re-reads
+     * application visibility and root state. The repository performs the
+     * verification and automatically rolls back if the bundled ksud root
+     * channel would be lost.
      */
     fun setSuCompat(enable: Boolean) {
         val current = _uiState.value
