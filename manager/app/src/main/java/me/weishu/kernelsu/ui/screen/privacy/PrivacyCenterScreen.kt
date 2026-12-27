@@ -403,12 +403,13 @@ private fun KsuTraceCard(
     val suTileValue = when {
         traces == null -> if (state.loading) "检测中" else "未知"
         traces.suPathVisible == true -> "可见"
-        else -> "已隐藏"
+        traces.suPathVisible == false -> "已隐藏"
+        else -> "未知"
     }
     val suTileTone = when {
-        traces == null -> MaterialTheme.colorScheme.outline
-        traces.suPathVisible == true -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.primary
+        traces?.suPathVisible == true -> MaterialTheme.colorScheme.error
+        traces?.suPathVisible == false -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline
     }
     val compatTileValue = when (runtime) {
         true -> "开启"
