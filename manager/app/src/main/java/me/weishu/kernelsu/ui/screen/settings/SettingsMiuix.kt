@@ -408,7 +408,7 @@ fun SettingPagerMiuix(
                     ) {
                         ArrowPreference(
                             title = "隐私中心",
-                            summary = "应用锁与诱饵 · 保险箱 · 限时 root · 文件隐藏 · 时间线",
+                            summary = "隐藏与隐身 · 保险箱 · 限时 root · 文件隐藏 · 时间线",
                             startAction = {
                                 Icon(
                                     Icons.Rounded.Policy,

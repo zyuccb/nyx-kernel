@@ -1,6 +1,5 @@
 package me.weishu.kernelsu.ui.viewmodel
 
-import android.app.KeyguardManager
 import android.system.OsConstants
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,23 +25,15 @@ import me.weishu.kernelsu.data.privacy.PrivacyState
 import me.weishu.kernelsu.data.privacy.PrivacyStore
 import me.weishu.kernelsu.data.privacy.SusfsInfo
 import me.weishu.kernelsu.data.privacy.TimelineEntry
-import me.weishu.kernelsu.data.privacy.UnlockOutcome
 import me.weishu.kernelsu.data.privacy.VaultEntry
-import me.weishu.kernelsu.data.privacy.VaultMode
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.util.StealthPrefs
 import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getFeatureStatus
 import java.util.UUID
 
-enum class PrivacyGate { SETUP, LOCKED, UNLOCKED }
-
 data class PrivacyUiState(
-    val gate: PrivacyGate = PrivacyGate.SETUP,
-    val configured: Boolean = false,
-    val isDecoy: Boolean = false,
-    val deviceSecure: Boolean = false,
-    val hasDeviceUnlock: Boolean = false,
+    val opening: Boolean = true,
     val isManager: Boolean = false,
     val vault: List<VaultEntry> = emptyList(),
     val timeline: List<TimelineEntry> = emptyList(),
@@ -79,231 +70,87 @@ class PrivacyCenterViewModel : ViewModel() {
     val uiState: StateFlow<PrivacyUiState> = _uiState.asStateFlow()
 
     private var realState = PrivacyState()
-    private var decoyState = PrivacyState()
     private var session = 0
     private var refreshJob: Job? = null
 
     init {
-        val configured = store.isConfigured()
-        val keyguard = runCatching { app.getSystemService(KeyguardManager::class.java) }.getOrNull()
         _uiState.value = PrivacyUiState(
-            gate = if (configured) PrivacyGate.LOCKED else PrivacyGate.SETUP,
-            configured = configured,
-            deviceSecure = runCatching { keyguard?.isDeviceSecure == true }.getOrDefault(false),
-            hasDeviceUnlock = configured && store.hasDeviceWrap(),
             isManager = runCatching { Natives.isManager }.getOrDefault(false),
             signingInfo = repo.signingInfo(),
             suppressToast = StealthPrefs.suppressToast(app),
             suppressNotifications = StealthPrefs.suppressNotifications(app),
             clearTimelineOnExit = StealthPrefs.clearTimelineOnExit(app),
         )
+        openVault()
     }
 
     fun dismissMessages() {
         _uiState.update { it.copy(error = null, notice = null) }
     }
 
-    // ---- setup / unlock / lock ----
+    // ---- automatic open (no PIN / decoy entry) ----
 
-    fun setup(realPin: String, confirmPin: String, decoyPin: String) {
-        if (_uiState.value.busy) return
-        if (realPin.length < 4 || realPin.any { !it.isDigit() }) {
-            _uiState.update { it.copy(error = "真实 PIN 至少 4 位数字。", notice = null) }
-            return
-        }
-        if (realPin != confirmPin) {
-            _uiState.update { it.copy(error = "两次输入的真实 PIN 不一致。", notice = null) }
-            return
-        }
-        if (decoyPin.length < 4 || decoyPin.any { !it.isDigit() }) {
-            _uiState.update { it.copy(error = "诱饵 PIN 至少 4 位数字。", notice = null) }
-            return
-        }
-        if (decoyPin == realPin) {
-            _uiState.update { it.copy(error = "诱饵 PIN 不能与真实 PIN 相同，否则无法进入诱饵视图。", notice = null) }
-            return
-        }
+    private fun openVault() {
         viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, busyLabel = "创建加密保险箱", error = null, notice = null) }
-            mutex.withLock {
-                val result = withContext(Dispatchers.IO) { runCatching { store.setup(realPin, decoyPin) } }
-                if (result.isSuccess) {
-                    session += 1
-                    realState = PrivacyState(
-                        timeline = listOf(
-                            newTimeline("初始化隐私中心", "创建真实/诱饵 PIN 与 AES-GCM 加密存储", "成功", true),
-                        ),
-                    )
-                    withContext(Dispatchers.IO) { runCatching { store.saveRealState(realState) } }
-                    _uiState.update {
-                        it.copy(
-                            gate = PrivacyGate.UNLOCKED,
-                            configured = true,
-                            isDecoy = false,
-                            hasDeviceUnlock = store.hasDeviceWrap(),
-                            vault = realState.vault,
-                            timeline = realState.timeline,
-                            leases = realState.leases,
-                            registeredPaths = realState.registeredPaths,
-                            busy = false,
-                            busyLabel = "",
-                            notice = "真实 PIN 已生效。诱饵 PIN 将打开只含保险箱的干净视图，不显示 root/授权数据。",
-                            error = null,
-                        )
-                    }
-                    refreshSecurityData()
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            busy = false,
-                            busyLabel = "",
-                            error = "初始化失败: ${result.exceptionOrNull()?.message ?: "未知错误"}",
-                        )
-                    }
-                }
+            _uiState.update { it.copy(opening = true, busy = false, busyLabel = "", error = null, notice = null) }
+            val result = mutex.withLock {
+                withContext(Dispatchers.IO) { runCatching { store.openOrCreate() } }
             }
-        }
-    }
-
-    fun unlock(pin: String) {
-        if (_uiState.value.busy) return
-        if (pin.isBlank()) {
-            _uiState.update { it.copy(error = "请输入 PIN。", notice = null) }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, busyLabel = "验证 PIN", error = null, notice = null) }
-            val outcome = mutex.withLock {
-                withContext(Dispatchers.IO) { runCatching { store.unlock(pin) }.getOrNull() }
-            }
-            if (outcome == null) {
-                _uiState.update {
-                    it.copy(busy = false, busyLabel = "", error = "PIN 错误：真实 PIN 与诱饵 PIN 均不匹配。")
-                }
-                return@launch
-            }
-            applyUnlocked(outcome)
-        }
-    }
-
-    fun unlockWithDevice() {
-        if (_uiState.value.busy) return
-        if (!_uiState.value.hasDeviceUnlock || !_uiState.value.deviceSecure) {
-            _uiState.update {
-                it.copy(error = "系统锁屏验证不可用：需要系统已设置锁屏，且已创建系统验证包装。", notice = null)
-            }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, busyLabel = "解密真实保险箱", error = null, notice = null) }
-            val outcome = mutex.withLock {
-                withContext(Dispatchers.IO) { runCatching { store.unlockWithDevice() }.getOrNull() }
-            }
-            if (outcome == null) {
+            val opened = result.getOrNull()
+            if (opened == null) {
                 _uiState.update {
                     it.copy(
-                        busy = false,
-                        busyLabel = "",
-                        error = "系统锁屏验证后无法解密真实保险箱；请改用真实 PIN 解锁。",
+                        opening = false,
+                        error = "无法打开本机隐私数据：${result.exceptionOrNull()?.message ?: "未知错误"}。隐藏与隐身开关仍可使用；可在页面底部重置隐私中心。",
                     )
                 }
+                refreshSecurityData()
                 return@launch
             }
-            applyUnlocked(outcome)
+            realState = opened
+            session += 1
+            _uiState.update {
+                it.copy(
+                    opening = false,
+                    vault = opened.vault,
+                    timeline = opened.timeline,
+                    leases = opened.leases,
+                    registeredPaths = opened.registeredPaths,
+                    apps = emptyList(),
+                    appsNote = "",
+                    loadingApps = false,
+                    authorized = emptyList(),
+                    authorizedNote = "",
+                    susfs = null,
+                    selinuxFeature = "未检测",
+                    selinuxEnabled = false,
+                    dynamicManagerEnabled = null,
+                    dynamicManagerOutput = "",
+                    timedRootOutput = "",
+                    fileVaultOutput = "",
+                    busy = false,
+                    busyLabel = "",
+                    error = null,
+                    notice = null,
+                )
+            }
+            refreshSecurityData()
         }
     }
 
-    private fun applyUnlocked(outcome: UnlockOutcome) {
-        val decoy = outcome.mode == VaultMode.DECOY
-        if (decoy) decoyState = outcome.state else realState = outcome.state
-        session += 1
-        val state = outcome.state
-        _uiState.update {
-            it.copy(
-                gate = PrivacyGate.UNLOCKED,
-                configured = true,
-                isDecoy = decoy,
-                hasDeviceUnlock = store.hasDeviceWrap(),
-                vault = state.vault,
-                timeline = state.timeline,
-                leases = state.leases,
-                registeredPaths = state.registeredPaths,
-                apps = emptyList(),
-                appsNote = "",
-                loadingApps = false,
-                authorized = emptyList(),
-                authorizedNote = "",
-                susfs = null,
-                selinuxFeature = "未检测",
-                selinuxEnabled = false,
-                dynamicManagerEnabled = null,
-                dynamicManagerOutput = "",
-                timedRootOutput = "",
-                fileVaultOutput = "",
-                busy = false,
-                busyLabel = "",
-                error = null,
-                notice = null,
-            )
-        }
-        if (!decoy) refreshSecurityData()
-    }
-
-    /** Locks immediately and clears all decrypted data from memory. */
-    fun lock() {
-        if (_uiState.value.gate == PrivacyGate.LOCKED) return
-        session += 1
-        refreshJob?.cancel()
-        refreshJob = null
+    /** Clears volatile local records when leaving if the user opted in. No PIN lock is involved. */
+    fun onLeaveScreen() {
+        if (!StealthPrefs.clearTimelineOnExit(app)) return
         viewModelScope.launch {
             mutex.withLock {
                 withContext(Dispatchers.IO) {
-                    val clearOnExit = StealthPrefs.clearTimelineOnExit(app)
-                    try {
-                        if (clearOnExit) {
-                            if (_uiState.value.isDecoy) {
-                                if (decoyState.timeline.isNotEmpty() || decoyState.leases.isNotEmpty()) {
-                                    decoyState = decoyState.copy(timeline = emptyList(), leases = emptyList())
-                                    runCatching { store.saveDecoyState(decoyState) }
-                                }
-                            } else if (realState.timeline.isNotEmpty() || realState.leases.isNotEmpty()) {
-                                realState = realState.copy(timeline = emptyList(), leases = emptyList())
-                                runCatching { store.saveRealState(realState) }
-                            }
-                        }
-                    } finally {
-                        store.lock()
+                    if (realState.timeline.isNotEmpty() || realState.leases.isNotEmpty()) {
+                        realState = realState.copy(timeline = emptyList(), leases = emptyList())
+                        runCatching { store.saveState(realState) }
                     }
                 }
-                realState = PrivacyState()
-                decoyState = PrivacyState()
-                _uiState.update {
-                    it.copy(
-                        gate = if (it.configured) PrivacyGate.LOCKED else PrivacyGate.SETUP,
-                        isDecoy = false,
-                        vault = emptyList(),
-                        timeline = emptyList(),
-                        leases = emptyList(),
-                        registeredPaths = emptyList(),
-                        apps = emptyList(),
-                        appsNote = "",
-                        loadingApps = false,
-                        authorized = emptyList(),
-                        authorizedNote = "",
-                        susfs = null,
-                        selinuxFeature = "未检测",
-                        selinuxEnabled = false,
-                        dynamicManagerEnabled = null,
-                        dynamicManagerOutput = "",
-                        timedRootOutput = "",
-                        fileVaultOutput = "",
-                        busy = false,
-                        busyLabel = "",
-                        error = null,
-                        notice = null,
-                    )
-                }
             }
+            syncActiveToUi()
         }
     }
 
@@ -316,7 +163,7 @@ class PrivacyCenterViewModel : ViewModel() {
 
     fun refreshSecurityData() {
         val state = _uiState.value
-        if (state.gate != PrivacyGate.UNLOCKED || state.isDecoy) return
+        if (state.opening) return
         val currentSession = session
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
@@ -341,7 +188,7 @@ class PrivacyCenterViewModel : ViewModel() {
             val susfs = runCatching { repo.probeSusfs() }.getOrNull()
             if (!isActive || session != currentSession) return@launch
             val current = _uiState.value
-            if (current.gate != PrivacyGate.UNLOCKED || current.isDecoy) return@launch
+            if (current.opening) return@launch
             val note = buildString {
                 if (authorizedResult.note.isNotBlank()) append(authorizedResult.note)
                 if (!isManager) {
@@ -369,7 +216,7 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- app lock / authorization ----
 
     fun revokeApp(app: AuthorizedApp) {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "撤回 root 授权", error = null, notice = null) }
@@ -415,7 +262,6 @@ class PrivacyCenterViewModel : ViewModel() {
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "加密保存", error = null, notice = null) }
-            val decoy = _uiState.value.isDecoy
             val saved = mutex.withLock {
                 withContext(Dispatchers.IO) {
                     val entry = VaultEntry(
@@ -425,13 +271,10 @@ class PrivacyCenterViewModel : ViewModel() {
                         note = note.trim(),
                         createdAt = System.currentTimeMillis(),
                     )
-                    if (decoy) {
-                        decoyState = decoyState.copy(vault = decoyState.vault + entry)
-                        runCatching { store.saveDecoyState(decoyState) }.isSuccess
-                    } else {
-                        realState = realState.copy(vault = realState.vault + entry)
-                        runCatching { store.saveRealState(realState) }.isSuccess
-                    }
+                    val next = realState.copy(vault = realState.vault + entry)
+                    val ok = runCatching { store.saveState(next) }.isSuccess
+                    if (ok) realState = next
+                    ok
                 }
             }
             if (session != startSession) return@launch
@@ -441,7 +284,7 @@ class PrivacyCenterViewModel : ViewModel() {
                     busy = false,
                     busyLabel = "",
                     error = if (saved) null else "保险箱条目未能写入加密存储，请重试。",
-                    notice = if (saved) "已加密保存到${if (decoy) "当前" else "真实"}保险箱。" else null,
+                    notice = if (saved) "已加密保存到本机保险箱。" else null,
                 )
             }
         }
@@ -452,16 +295,12 @@ class PrivacyCenterViewModel : ViewModel() {
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "删除条目", error = null, notice = null) }
-            val decoy = _uiState.value.isDecoy
             val saved = mutex.withLock {
                 withContext(Dispatchers.IO) {
-                    if (decoy) {
-                        decoyState = decoyState.copy(vault = decoyState.vault.filterNot { it.id == id })
-                        runCatching { store.saveDecoyState(decoyState) }.isSuccess
-                    } else {
-                        realState = realState.copy(vault = realState.vault.filterNot { it.id == id })
-                        runCatching { store.saveRealState(realState) }.isSuccess
-                    }
+                    val next = realState.copy(vault = realState.vault.filterNot { it.id == id })
+                    val ok = runCatching { store.saveState(next) }.isSuccess
+                    if (ok) realState = next
+                    ok
                 }
             }
             if (session != startSession) return@launch
@@ -479,14 +318,14 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- local records / reset ----
 
     fun clearLocalRecords() {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "清理本地记录", error = null, notice = null) }
             mutex.withLock {
                 withContext(Dispatchers.IO) {
                     realState = realState.copy(timeline = emptyList(), leases = emptyList())
-                    runCatching { store.saveRealState(realState) }
+                    runCatching { store.saveState(realState) }
                 }
             }
             if (session != startSession) return@launch
@@ -503,52 +342,67 @@ class PrivacyCenterViewModel : ViewModel() {
     }
 
     fun resetPrivacy() {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true, busyLabel = "重置隐私中心", error = null, notice = null) }
             mutex.withLock {
                 val reset = withContext(Dispatchers.IO) { runCatching { store.reset() } }
-                if (reset.isSuccess) {
-                    session += 1
-                    refreshJob?.cancel()
-                    refreshJob = null
-                    realState = PrivacyState()
-                    decoyState = PrivacyState()
-                    _uiState.update {
-                        it.copy(
-                            gate = PrivacyGate.SETUP,
-                            configured = false,
-                            isDecoy = false,
-                            hasDeviceUnlock = false,
-                            vault = emptyList(),
-                            timeline = emptyList(),
-                            leases = emptyList(),
-                            registeredPaths = emptyList(),
-                            apps = emptyList(),
-                            appsNote = "",
-                            loadingApps = false,
-                            authorized = emptyList(),
-                            authorizedNote = "",
-                            susfs = null,
-                            selinuxFeature = "未检测",
-                            selinuxEnabled = false,
-                            dynamicManagerEnabled = null,
-                            dynamicManagerOutput = "",
-                            timedRootOutput = "",
-                            fileVaultOutput = "",
-                            busy = false,
-                            busyLabel = "",
-                            error = null,
-                            notice = "隐私中心已重置：真实/诱饵 PIN、保险箱、时间线、租约、路径登记及系统验证密钥均已删除。",
-                        )
-                    }
-                } else {
+                if (reset.isFailure) {
                     _uiState.update {
                         it.copy(
                             busy = false,
                             busyLabel = "",
                             error = "重置失败: ${reset.exceptionOrNull()?.message ?: "未知错误"}",
                         )
+                    }
+                } else {
+                    val reopened = withContext(Dispatchers.IO) { runCatching { store.openOrCreate() } }
+                    val fresh = reopened.getOrNull()
+                    session += 1
+                    refreshJob?.cancel()
+                    refreshJob = null
+                    if (fresh == null) {
+                        realState = PrivacyState()
+                        _uiState.update {
+                            it.copy(
+                                opening = false,
+                                vault = emptyList(),
+                                timeline = emptyList(),
+                                leases = emptyList(),
+                                registeredPaths = emptyList(),
+                                busy = false,
+                                busyLabel = "",
+                                error = "本地隐私数据已清除，但重新初始化失败：${reopened.exceptionOrNull()?.message ?: "未知错误"}",
+                            )
+                        }
+                    } else {
+                        realState = fresh
+                        _uiState.update {
+                            it.copy(
+                                opening = false,
+                                vault = fresh.vault,
+                                timeline = fresh.timeline,
+                                leases = fresh.leases,
+                                registeredPaths = fresh.registeredPaths,
+                                apps = emptyList(),
+                                appsNote = "",
+                                loadingApps = false,
+                                authorized = emptyList(),
+                                authorizedNote = "",
+                                susfs = null,
+                                selinuxFeature = "未检测",
+                                selinuxEnabled = false,
+                                dynamicManagerEnabled = null,
+                                dynamicManagerOutput = "",
+                                timedRootOutput = "",
+                                fileVaultOutput = "",
+                                busy = false,
+                                busyLabel = "",
+                                error = null,
+                                notice = "隐私中心已重置：本地加密保险箱、时间线、租约、路径登记与设备密钥均已删除并重新初始化。不会撤回内核授权，也不会终止 root 进程。",
+                            )
+                        }
+                        refreshSecurityData()
                     }
                 }
             }
@@ -575,7 +429,7 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- SELinux hide card ----
 
     fun setSelinuxHide(enabled: Boolean) {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         if (_uiState.value.selinuxFeature == "unsupported") {
             _uiState.update {
                 it.copy(
@@ -637,12 +491,12 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- dynamic manager (manual only) ----
 
     fun managerList() {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "读取动态管理器列表", error = null, notice = null) }
             val outcome = withContext(Dispatchers.IO) { repo.managerList() }
-            if (session != startSession || _uiState.value.gate != PrivacyGate.UNLOCKED) return@launch
+            if (session != startSession || _uiState.value.opening) return@launch
             val enabled = outcome.output.lineSequence()
                 .map { it.trim() }
                 .firstOrNull { it.startsWith("enabled:", ignoreCase = true) }
@@ -665,22 +519,20 @@ class PrivacyCenterViewModel : ViewModel() {
     }
 
     fun managerSetEnabled(enabled: Boolean) {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "切换动态管理器", error = null, notice = null) }
             val outcome = withContext(Dispatchers.IO) { repo.managerSetEnabled(enabled) }
-            if (session != startSession || _uiState.value.gate != PrivacyGate.UNLOCKED) return@launch
-            if (!_uiState.value.isDecoy) {
-                mutex.withLock {
-                    withContext(Dispatchers.IO) {
-                        logReal(
-                            "动态管理器开关",
-                            if (enabled) "set-enabled true" else "set-enabled false",
-                            summary(outcome),
-                            outcome.ok,
-                        )
-                    }
+            if (session != startSession || _uiState.value.opening) return@launch
+            mutex.withLock {
+                withContext(Dispatchers.IO) {
+                    logReal(
+                        "动态管理器开关",
+                        if (enabled) "set-enabled true" else "set-enabled false",
+                        summary(outcome),
+                        outcome.ok,
+                    )
                 }
             }
             syncActiveToUi()
@@ -700,18 +552,16 @@ class PrivacyCenterViewModel : ViewModel() {
     }
 
     fun managerAddSelf() {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         viewModelScope.launch {
             val startSession = session
             _uiState.update { it.copy(busy = true, busyLabel = "授权当前管理器", error = null, notice = null) }
             val outcome = withContext(Dispatchers.IO) { repo.managerAddSelf() }
-            if (session != startSession || _uiState.value.gate != PrivacyGate.UNLOCKED) return@launch
-            if (!_uiState.value.isDecoy) {
-                mutex.withLock {
-                    withContext(Dispatchers.IO) {
-                        val detail = "add ${app.packageName}"
-                        logReal("授权当前管理器", detail, summary(outcome), outcome.ok)
-                    }
+            if (session != startSession || _uiState.value.opening) return@launch
+            mutex.withLock {
+                withContext(Dispatchers.IO) {
+                    val detail = "add ${app.packageName}"
+                    logReal("授权当前管理器", detail, summary(outcome), outcome.ok)
                 }
             }
             syncActiveToUi()
@@ -731,7 +581,7 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- timed root ----
 
     fun grantTimedRoot(app: AppOption, seconds: Long) {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         if (!_uiState.value.isManager) {
             _uiState.update {
                 it.copy(
@@ -787,7 +637,7 @@ class PrivacyCenterViewModel : ViewModel() {
     // ---- SUSFS file vault ----
 
     fun addFileVaultPath(path: String) {
-        if (_uiState.value.busy || _uiState.value.isDecoy) return
+        if (_uiState.value.busy) return
         val capability = _uiState.value.susfs
         if (capability?.available != true) {
             _uiState.update {
@@ -831,25 +681,14 @@ class PrivacyCenterViewModel : ViewModel() {
 
     private suspend fun syncActiveToUi() {
         withContext(Dispatchers.Main.immediate) {
-            if (_uiState.value.gate != PrivacyGate.UNLOCKED) return@withContext
-            if (_uiState.value.isDecoy) {
-                _uiState.update {
-                    it.copy(
-                        vault = decoyState.vault,
-                        timeline = decoyState.timeline,
-                        leases = decoyState.leases,
-                        registeredPaths = decoyState.registeredPaths,
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        vault = realState.vault,
-                        timeline = realState.timeline,
-                        leases = realState.leases,
-                        registeredPaths = realState.registeredPaths,
-                    )
-                }
+            if (_uiState.value.opening) return@withContext
+            _uiState.update {
+                it.copy(
+                    vault = realState.vault,
+                    timeline = realState.timeline,
+                    leases = realState.leases,
+                    registeredPaths = realState.registeredPaths,
+                )
             }
         }
     }
@@ -857,7 +696,7 @@ class PrivacyCenterViewModel : ViewModel() {
     private fun logReal(action: String, detail: String, result: String, success: Boolean) {
         val entry = newTimeline(action, detail, result, success)
         realState = realState.copy(timeline = (realState.timeline + entry).takeLast(MAX_TIMELINE))
-        runCatching { store.saveRealState(realState) }
+        runCatching { store.saveState(realState) }
     }
 
     private fun newTimeline(action: String, detail: String, result: String, success: Boolean): TimelineEntry =

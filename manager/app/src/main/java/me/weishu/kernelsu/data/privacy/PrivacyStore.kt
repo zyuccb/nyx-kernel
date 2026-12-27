@@ -10,9 +10,7 @@ import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 data class VaultEntry(
@@ -49,144 +47,66 @@ data class PrivacyState(
     val registeredPaths: List<String> = emptyList(),
 )
 
-enum class VaultMode { REAL, DECOY }
-
-data class UnlockOutcome(
-    val mode: VaultMode,
-    val state: PrivacyState,
-)
-
 /**
- * Local encrypted store for the privacy center.
+ * Device-bound encrypted store for the privacy center.
  *
- * Two independent vault keys (real / decoy) are derived from the two PINs with
- * PBKDF2-HMAC-SHA256 and wrapped with AES-256-GCM. Everything in the real vault
- * (file vault entries, timeline, leases, locally registered paths) and the decoy
- * state is stored only as AES-GCM ciphertext in private SharedPreferences.
+ * The vault, timeline, leases and locally registered paths are stored as
+ * AES-256-GCM ciphertext in private SharedPreferences. A random data key is
+ * wrapped by an Android Keystore AES key with no user-authentication
+ * requirement, so the page opens without a PIN or system credential prompt.
  *
- * The real key is additionally wrapped by an Android Keystore AES-GCM key so
- * that "系统锁屏验证" can unlock the real state without re-entering the PIN. The
- * device-credential check itself is performed by the caller with
- * KeyguardManager before this method is invoked.
+ * Removing the password gate means anyone who can open this app and reach the
+ * page can read these records. Access control is delegated to the operating
+ * system's lock screen and app-level access, not to a separate PIN.
  */
 class PrivacyStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var realKey: ByteArray? = null
-    private var decoyKey: ByteArray? = null
 
-    fun isConfigured(): Boolean = prefs.getBoolean(KEY_CONFIGURED, false) &&
-        prefs.contains(KEY_REAL_SALT) && prefs.contains(KEY_DECOY_SALT)
+    fun isConfigured(): Boolean = prefs.getBoolean(KEY_CONFIGURED, false)
 
-    fun hasDeviceWrap(): Boolean =
-        prefs.contains(KEY_DEVICE_IV) && prefs.contains(KEY_DEVICE_CT)
+    fun isUnlocked(): Boolean = realKey != null
 
-    fun isUnlocked(): Boolean = realKey != null || decoyKey != null
-
-    fun setup(realPin: String, decoyPin: String) {
-        require(realPin.length >= 4 && realPin.all { it.isDigit() }) {
-            "真实 PIN 至少 4 位数字"
+    /**
+     * Opens the existing device-bound vault, or creates a new empty one on
+     * first use. Legacy PIN data with a device wrap is migrated automatically;
+     * data that has no device wrap is left untouched and reported as an error.
+     */
+    fun openOrCreate(): PrivacyState {
+        if (!isConfigured()) return initialize()
+        if (!hasDeviceWrap()) {
+            throw IllegalStateException("旧版 PIN 加密数据缺少设备密钥包装，无法自动打开。可在隐私中心重置后重新初始化")
         }
-        require(decoyPin.length >= 4 && decoyPin.all { it.isDigit() }) {
-            "诱饵 PIN 至少 4 位数字"
-        }
-        require(realPin != decoyPin) { "诱饵 PIN 不能与真实 PIN 相同" }
-
-        val newRealKey = randomBytes(32)
-        val newDecoyKey = randomBytes(32)
-        val realSalt = randomBytes(16)
-        val decoySalt = randomBytes(16)
-        val realWrap = wrapWithPin(newRealKey, realPin, realSalt)
-        val decoyWrap = wrapWithPin(newDecoyKey, decoyPin, decoySalt)
-        val emptyReal = encrypt(encodeState(PrivacyState()), newRealKey)
-        val emptyDecoy = encrypt(encodeState(PrivacyState()), newDecoyKey)
-        val deviceWrap = runCatching { wrapWithDeviceKey(newRealKey) }.getOrNull()
-
-        val editor = prefs.edit()
-            .clear()
-            .putBoolean(KEY_CONFIGURED, true)
-            .putString(KEY_REAL_SALT, realSalt.toB64())
-            .putString(KEY_DECOY_SALT, decoySalt.toB64())
-            .putString(KEY_REAL_WRAP_IV, realWrap.iv.toB64())
-            .putString(KEY_REAL_WRAP_CT, realWrap.ct.toB64())
-            .putString(KEY_DECOY_WRAP_IV, decoyWrap.iv.toB64())
-            .putString(KEY_DECOY_WRAP_CT, decoyWrap.ct.toB64())
-            .putString(KEY_REAL_STATE_IV, emptyReal.iv.toB64())
-            .putString(KEY_REAL_STATE_CT, emptyReal.ct.toB64())
-            .putString(KEY_DECOY_STATE_IV, emptyDecoy.iv.toB64())
-            .putString(KEY_DECOY_STATE_CT, emptyDecoy.ct.toB64())
-        if (deviceWrap != null) {
-            editor.putString(KEY_DEVICE_IV, deviceWrap.copyOfRange(0, GCM_IV_BYTES).toB64())
-            editor.putString(KEY_DEVICE_CT, deviceWrap.copyOfRange(GCM_IV_BYTES, deviceWrap.size).toB64())
-        }
-        editor.commit()
-        // Enter the real vault unlocked; the caller just proved knowledge of the
-        // real PIN while creating it. The decoy key is not retained.
-        clearKeys()
-        realKey = newRealKey
-    }
-
-    /** Returns null when the PIN matches neither the real nor the decoy PIN. */
-    fun unlock(pin: String): UnlockOutcome? {
-        if (!isConfigured()) return null
-        val realSalt = prefs.getString(KEY_REAL_SALT, null)?.fromB64() ?: return null
-        val decoySalt = prefs.getString(KEY_DECOY_SALT, null)?.fromB64() ?: return null
-        tryRealKey(pin, realSalt)?.let { key ->
-            val state = decryptRealState(key) ?: return null
-            clearKeys()
-            realKey = key
-            return UnlockOutcome(VaultMode.REAL, state)
-        }
-        tryDecoyKey(pin, decoySalt)?.let { key ->
-            val state = decryptDecoyState(key) ?: PrivacyState()
-            clearKeys()
-            decoyKey = key
-            return UnlockOutcome(VaultMode.DECOY, state)
-        }
-        return null
-    }
-
-    /** Unlocks the real vault after the caller has verified the device credential. */
-    fun unlockWithDevice(): UnlockOutcome? {
-        if (!isConfigured() || !hasDeviceWrap()) return null
-        val key = runCatching { unwrapWithDeviceKey() }.getOrNull() ?: return null
-        // The wrapped key decrypted but the state blob could not be read: this is
-        // corruption, not an empty vault, so report failure instead of faking data.
+        val key = unwrapWithDeviceKey()
         val state = decryptRealState(key) ?: run {
             key.fill(0)
-            return null
+            throw IllegalStateException("无法解密本机隐私数据，数据可能已损坏")
         }
         clearKeys()
         realKey = key
-        return UnlockOutcome(VaultMode.REAL, state)
+        // The PIN/decoy fields are no longer used. Drop them only after a
+        // successful unlock so we never destroy recoverable data on failure.
+        stripLegacyPinData()
+        return state
     }
 
-    /** Persists the real state using the currently unlocked real key. */
-    fun saveRealState(state: PrivacyState) {
-        val key = realKey ?: throw IllegalStateException("真实保险箱未解锁")
+    /** Persists the current privacy state using the open device-bound key. */
+    fun saveState(state: PrivacyState) {
+        val key = realKey ?: throw IllegalStateException("本地保险箱尚未打开")
         val payload = encrypt(encodeState(state), key)
         prefs.edit()
-            .putString(KEY_REAL_STATE_IV, payload.iv.toB64())
-            .putString(KEY_REAL_STATE_CT, payload.ct.toB64())
+            .putString(KEY_STATE_IV, payload.iv.toB64())
+            .putString(KEY_STATE_CT, payload.ct.toB64())
             .apply()
     }
 
-    /** Persists the decoy state using the currently unlocked decoy key. */
-    fun saveDecoyState(state: PrivacyState) {
-        val key = decoyKey ?: throw IllegalStateException("诱饵保险箱未解锁")
-        val payload = encrypt(encodeState(state), key)
-        prefs.edit()
-            .putString(KEY_DECOY_STATE_IV, payload.iv.toB64())
-            .putString(KEY_DECOY_STATE_CT, payload.ct.toB64())
-            .apply()
-    }
-
-    /** Drops the in-memory keys and makes the vault locked again. */
+    /** Drops the in-memory data key. Data stays encrypted at rest. */
     fun lock() {
         clearKeys()
     }
 
-    /** Deletes all PINs, keys, encrypted data and Keystore wrapping. */
+    /** Deletes the encrypted data, legacy PIN fields and the Keystore key. */
     fun reset() {
         clearKeys()
         prefs.edit().clear().commit()
@@ -196,35 +116,57 @@ class PrivacyStore(context: Context) {
         }
     }
 
-    private fun tryRealKey(pin: String, salt: ByteArray): ByteArray? {
-        val iv = prefs.getString(KEY_REAL_WRAP_IV, null)?.fromB64() ?: return null
-        val ct = prefs.getString(KEY_REAL_WRAP_CT, null)?.fromB64() ?: return null
-        return unwrapWithPin(newWrap(pin, salt), iv, ct)
+    private fun initialize(): PrivacyState {
+        val newKey = randomBytes(32)
+        val deviceWrap = wrapWithDeviceKey(newKey)
+        val empty = encrypt(encodeState(PrivacyState()), newKey)
+        prefs.edit()
+            .clear()
+            .putBoolean(KEY_CONFIGURED, true)
+            .putString(KEY_DEVICE_IV, deviceWrap.copyOfRange(0, GCM_IV_BYTES).toB64())
+            .putString(KEY_DEVICE_CT, deviceWrap.copyOfRange(GCM_IV_BYTES, deviceWrap.size).toB64())
+            .putString(KEY_STATE_IV, empty.iv.toB64())
+            .putString(KEY_STATE_CT, empty.ct.toB64())
+            .commit()
+        clearKeys()
+        realKey = newKey
+        return PrivacyState()
     }
 
-    private fun tryDecoyKey(pin: String, salt: ByteArray): ByteArray? {
-        val iv = prefs.getString(KEY_DECOY_WRAP_IV, null)?.fromB64() ?: return null
-        val ct = prefs.getString(KEY_DECOY_WRAP_CT, null)?.fromB64() ?: return null
-        return unwrapWithPin(newWrap(pin, salt), iv, ct)
+    private fun hasDeviceWrap(): Boolean =
+        prefs.contains(KEY_DEVICE_IV) && prefs.contains(KEY_DEVICE_CT)
+
+    private fun stripLegacyPinData() {
+        val legacyKeys = listOf(
+            "privacy_real_salt",
+            "privacy_decoy_salt",
+            "privacy_real_wrap_iv",
+            "privacy_real_wrap_ct",
+            "privacy_decoy_wrap_iv",
+            "privacy_decoy_wrap_ct",
+            "privacy_decoy_state_iv",
+            "privacy_decoy_state_ct",
+        )
+        val editor = prefs.edit()
+        var changed = false
+        legacyKeys.forEach { key ->
+            if (prefs.contains(key)) {
+                editor.remove(key)
+                changed = true
+            }
+        }
+        if (changed) editor.commit()
     }
 
     private fun decryptRealState(key: ByteArray): PrivacyState? {
-        val iv = prefs.getString(KEY_REAL_STATE_IV, null)?.fromB64() ?: return null
-        val ct = prefs.getString(KEY_REAL_STATE_CT, null)?.fromB64() ?: return null
-        return runCatching { decodeState(decrypt(iv, ct, key)) }.getOrNull()
-    }
-
-    private fun decryptDecoyState(key: ByteArray): PrivacyState? {
-        val iv = prefs.getString(KEY_DECOY_STATE_IV, null)?.fromB64() ?: return null
-        val ct = prefs.getString(KEY_DECOY_STATE_CT, null)?.fromB64() ?: return null
+        val iv = prefs.getString(KEY_STATE_IV, null)?.fromB64() ?: return null
+        val ct = prefs.getString(KEY_STATE_CT, null)?.fromB64() ?: return null
         return runCatching { decodeState(decrypt(iv, ct, key)) }.getOrNull()
     }
 
     private fun clearKeys() {
         realKey?.fill(0)
-        decoyKey?.fill(0)
         realKey = null
-        decoyKey = null
     }
 
     private fun wrapWithDeviceKey(key: ByteArray): ByteArray {
@@ -236,8 +178,10 @@ class PrivacyStore(context: Context) {
     }
 
     private fun unwrapWithDeviceKey(): ByteArray {
-        val iv = prefs.getString(KEY_DEVICE_IV, null)?.fromB64() ?: throw IllegalStateException("无系统验证数据")
-        val ct = prefs.getString(KEY_DEVICE_CT, null)?.fromB64() ?: throw IllegalStateException("无系统验证数据")
+        val iv = prefs.getString(KEY_DEVICE_IV, null)?.fromB64()
+            ?: throw IllegalStateException("无设备密钥包装数据")
+        val ct = prefs.getString(KEY_DEVICE_CT, null)?.fromB64()
+            ?: throw IllegalStateException("无设备密钥包装数据")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateDeviceKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         return cipher.doFinal(ct)
@@ -263,23 +207,7 @@ class PrivacyStore(context: Context) {
         return generator.generateKey()
     }
 
-    // ---- pin-based wrapping ----
-
     private data class Wrapped(val iv: ByteArray, val ct: ByteArray)
-
-    private fun newWrap(pin: String, salt: ByteArray): ByteArray {
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
-        return factory.generateSecret(spec).encoded
-    }
-
-    private fun wrapWithPin(key: ByteArray, pin: String, salt: ByteArray): Wrapped {
-        val derived = newWrap(pin, salt)
-        return encrypt(key, derived)
-    }
-
-    private fun unwrapWithPin(derived: ByteArray, iv: ByteArray, ct: ByteArray): ByteArray? =
-        runCatching { decrypt(iv, ct, derived) }.getOrNull()
 
     private fun encrypt(plain: ByteArray, key: ByteArray): Wrapped {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -401,19 +329,10 @@ class PrivacyStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128
-        private const val PBKDF2_ITERATIONS = 120_000
 
         private const val KEY_CONFIGURED = "privacy_configured"
-        private const val KEY_REAL_SALT = "privacy_real_salt"
-        private const val KEY_DECOY_SALT = "privacy_decoy_salt"
-        private const val KEY_REAL_WRAP_IV = "privacy_real_wrap_iv"
-        private const val KEY_REAL_WRAP_CT = "privacy_real_wrap_ct"
-        private const val KEY_DECOY_WRAP_IV = "privacy_decoy_wrap_iv"
-        private const val KEY_DECOY_WRAP_CT = "privacy_decoy_wrap_ct"
-        private const val KEY_REAL_STATE_IV = "privacy_real_state_iv"
-        private const val KEY_REAL_STATE_CT = "privacy_real_state_ct"
-        private const val KEY_DECOY_STATE_IV = "privacy_decoy_state_iv"
-        private const val KEY_DECOY_STATE_CT = "privacy_decoy_state_ct"
+        private const val KEY_STATE_IV = "privacy_real_state_iv"
+        private const val KEY_STATE_CT = "privacy_real_state_ct"
         private const val KEY_DEVICE_IV = "privacy_device_iv"
         private const val KEY_DEVICE_CT = "privacy_device_ct"
     }

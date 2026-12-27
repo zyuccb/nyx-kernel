@@ -160,7 +160,7 @@ fun SettingPagerMaterial(
                     SegmentedListItem(
                         onClick = { navigator.push(Route.Privacy) },
                         headlineContent = { Text("隐私中心") },
-                        supportingContent = { Text("应用锁与诱饵 · 保险箱 · 限时 root · 文件隐藏 · 时间线") },
+                        supportingContent = { Text("隐藏与隐身 · 保险箱 · 限时 root · 文件隐藏 · 时间线") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

@@ -3,14 +3,14 @@
 package me.weishu.kernelsu.ui.screen.privacy
 
 import android.app.Activity
-import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,26 +24,40 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FolderDelete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +67,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -76,7 +92,6 @@ import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.MaterialKernelSUTheme
 import me.weishu.kernelsu.ui.theme.ThemeController
 import me.weishu.kernelsu.ui.viewmodel.PrivacyCenterViewModel
-import me.weishu.kernelsu.ui.viewmodel.PrivacyGate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,18 +116,19 @@ private fun PrivacyCenterContent() {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val activity = remember(context) { context.findActivity() }
 
-    // App lock: lock as soon as the screen stops (background, task switch, system credential UI).
+    // Clear volatile local records when leaving if the user enabled that switch.
+    // There is no PIN lock and no automatic relock anymore.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                viewModel.lock()
+                viewModel.onLeaveScreen()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.lock()
+            viewModel.onLeaveScreen()
         }
     }
 
@@ -127,31 +143,50 @@ private fun PrivacyCenterContent() {
         }
     }
 
-    val keyguard = remember(context) {
-        runCatching { context.getSystemService(KeyguardManager::class.java) }.getOrNull()
-    }
-    var credentialError by remember { mutableStateOf<String?>(null) }
-    val credentialLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            credentialError = null
-            viewModel.unlockWithDevice()
-        } else {
-            credentialError = "系统锁屏验证已取消，未解密真实保险箱。"
-        }
-    }
-
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("隐私中心") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
-                    TextButton(onClick = { navigator.pop() }) { Text("返回") }
+                    IconButton(onClick = { navigator.pop() }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                        )
+                    }
                 },
-                actions = {
-                    if (state.gate == PrivacyGate.UNLOCKED) {
-                        TextButton(onClick = { viewModel.lock() }) { Text("锁定") }
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.Security,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                "隐私中心",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "隐藏 · 隐身 · 本地隐私",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 },
             )
@@ -162,191 +197,42 @@ private fun PrivacyCenterContent() {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             MessageBanner(state.error, isError = true, onDismiss = viewModel::dismissMessages)
             MessageBanner(state.notice, isError = false, onDismiss = viewModel::dismissMessages)
-
-            when (state.gate) {
-                PrivacyGate.SETUP -> SetupContent(
-                    busy = state.busy,
-                    busyLabel = state.busyLabel,
-                    onSubmit = viewModel::setup,
-                )
-                PrivacyGate.LOCKED -> LockedContent(
-                    busy = state.busy,
-                    busyLabel = state.busyLabel,
-                    hasDeviceUnlock = state.hasDeviceUnlock,
-                    deviceSecure = state.deviceSecure,
-                    credentialError = credentialError,
-                    onUnlock = viewModel::unlock,
-                    onSystemCredential = {
-                        val intent = keyguard?.createConfirmDeviceCredentialIntent(
-                            "解锁隐私中心",
-                            "验证系统锁屏以解密真实保险箱",
-                        )
-                        if (intent == null) {
-                            credentialError = "系统未设置安全锁屏，无法使用系统验证。"
-                        } else {
-                            credentialError = null
-                            credentialLauncher.launch(intent)
-                        }
-                    },
-                )
-                PrivacyGate.UNLOCKED -> {
-                    if (state.isDecoy) {
-                        DecoyShellContent(
-                            state = state,
-                            viewModel = viewModel,
-                        )
-                    } else {
-                        RealContent(
-                            state = state,
-                            viewModel = viewModel,
-                            context = context,
-                            onRefresh = viewModel::refreshSecurityData,
+            if (state.opening) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(strokeWidth = 2.dp)
+                        Text(
+                            "正在打开设备绑定的本地加密存储…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+            } else {
+                RealContent(
+                    state = state,
+                    viewModel = viewModel,
+                    context = context,
+                    onRefresh = viewModel::refreshSecurityData,
+                )
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Gate screens
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun SetupContent(
-    busy: Boolean,
-    busyLabel: String,
-    onSubmit: (String, String, String) -> Unit,
-) {
-    var realPin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
-    var decoyPin by remember { mutableStateOf("") }
-
-    SectionCard(
-        title = "首次设置：真实 PIN 与诱饵 PIN",
-        subtitle = "隐私中心使用两套独立的加密保险箱；PIN 遗忘后无法恢复明文。",
-    ) {
-        Text(
-            "真实 PIN 解锁完整功能：授权管理、限时 root、文件保险箱、动态管理器与 SELinux 隐藏。诱饵 PIN 打开只含保险箱的干净视图，不显示 root 与授权数据。",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            "加密方式：PBKDF2-HMAC-SHA256（120000 次）派生密钥，AES-256-GCM 加密；保险箱、时间线、租约与路径登记都以密文保存在应用私有存储。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            "系统锁屏验证（可选）：创建时会尝试用 Android Keystore 包装真实密钥；如果设备已设置安全锁屏，之后可在锁屏页用系统 PIN/图案/密码解锁真实保险箱。它是应用层门禁，不等同于应用内生物识别。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        PinField("真实 PIN（至少 4 位数字）", realPin) { realPin = it }
-        PinField("确认真实 PIN", confirmPin) { confirmPin = it }
-        PinField("诱饵 PIN（至少 4 位数字，不能与真实 PIN 相同）", decoyPin) { decoyPin = it }
-        Text(
-            "忘记真实 PIN 时，只能通过系统锁屏验证（如已创建）或执行重置清除全部本地隐私数据；无法找回密文。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-        if (busy) BusyRow(busyLabel)
-        Button(
-            onClick = { onSubmit(realPin, confirmPin, decoyPin) },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("创建并进入真实保险箱")
-        }
-    }
-}
-
-@Composable
-private fun LockedContent(
-    busy: Boolean,
-    busyLabel: String,
-    hasDeviceUnlock: Boolean,
-    deviceSecure: Boolean,
-    credentialError: String?,
-    onUnlock: (String) -> Unit,
-    onSystemCredential: () -> Unit,
-) {
-    var pin by remember { mutableStateOf("") }
-    SectionCard(
-        title = "已锁定",
-        subtitle = "输入 PIN 解锁。界面切到后台、锁屏或离开本页时会自动锁定并清除内存中的密钥。",
-    ) {
-        PinField("PIN", pin) { pin = it }
-        if (credentialError != null) {
-            Text(credentialError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        if (busy) BusyRow(busyLabel)
-        Button(
-            onClick = { onUnlock(pin) },
-            enabled = !busy && pin.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("解锁")
-        }
-        if (hasDeviceUnlock && deviceSecure) {
-            OutlinedButton(
-                onClick = onSystemCredential,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("系统锁屏验证（解密真实保险箱）")
-            }
-            Text(
-                "仅验证系统锁屏，不是应用内生物识别；系统验证失败时仍可使用 PIN。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                if (!deviceSecure) "系统未设置安全锁屏；仅可使用 PIN 解锁。"
-                else "创建时未成功写入 Android Keystore 包装；仅可使用 PIN 解锁。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Decoy / "unrooted" shell
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun DecoyShellContent(
-    state: me.weishu.kernelsu.ui.viewmodel.PrivacyUiState,
-    viewModel: PrivacyCenterViewModel,
-) {
-    // Deliberately only the local vault and local timeline. No root/kernel status,
-    // no authorization list and no privileged actions are shown or loaded here.
-    SectionCard(
-        title = "隐私中心",
-        subtitle = "当前环境未检测到 root 环境；仅显示本地保险箱与本地时间线。",
-    ) {
-        Text(
-            "保险箱内容仅保存在当前加密视图中。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    VaultCard(state = state, viewModel = viewModel)
-    TimelineCard(
-        state = state,
-        viewModel = viewModel,
-        showActions = false,
-    )
-}
-
-// ---------------------------------------------------------------------------
-// Real unlocked content
+// Unlocked content
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -356,57 +242,236 @@ private fun RealContent(
     context: Context,
     onRefresh: () -> Unit,
 ) {
-    SectionCard(
-        title = "真实保险箱",
-        subtitle = if (state.loadingApps) "正在只读读取应用列表与内核能力…" else "已解锁；退出、切后台或锁屏时自动锁定并清除内存密钥。",
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "真实视图",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onRefresh, enabled = !state.busy && !state.loadingApps) {
-                Text(if (state.loadingApps) "读取中…" else "刷新只读状态")
-            }
-        }
-        Text(
-            "A 零信任：未授权 su 由内核静默拒绝，本管理器不拦截、不记录、不弹窗请求；没有 SuRequest 请求队列。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Optional gating switch that depends on a kernel/ksud request queue; intentionally not available yet.
-        SwitchRow(
-            title = "锁屏/后台仅解锁，前台才询问",
-            subtitle = "需新内核 + ksud 请求队列，当前未接入（开关不可用）",
-            checked = false,
-            onCheckedChange = null,
-            enabled = false,
-        )
-    }
+    HideOverviewCard(state = state, onRefresh = onRefresh)
 
-    VaultCard(state = state, viewModel = viewModel)
-
-    ZeroTrustAuthorizationCard(state = state, viewModel = viewModel)
-
-    DynamicManagerCard(state = state, viewModel = viewModel, context = context)
-
-    TimedRootCard(state = state, viewModel = viewModel, context = context)
-
+    SectionHeading(
+        icon = Icons.Filled.Shield,
+        title = "隐藏与隐身",
+        subtitle = "SUSFS 路径、SELinux 修改与本机提示/清理；能力来自当前内核的只读检测。",
+    )
     FileVaultCard(state = state, viewModel = viewModel)
-
-    TimelineCard(state = state, viewModel = viewModel, showActions = true)
-
     SelinuxCard(state = state, viewModel = viewModel)
-
     StealthCard(state = state, viewModel = viewModel)
 
+    SectionHeading(
+        icon = Icons.Filled.Settings,
+        title = "保险箱与授权",
+        subtitle = "本机加密保险箱、root 授权与限时 root 记录。",
+    )
+    VaultCard(state = state, viewModel = viewModel)
+    ZeroTrustAuthorizationCard(state = state, viewModel = viewModel)
+    DynamicManagerCard(state = state, viewModel = viewModel, context = context)
+    TimedRootCard(state = state, viewModel = viewModel, context = context)
+    TimelineCard(state = state, viewModel = viewModel, showActions = true)
     ResetCard(state = state, viewModel = viewModel)
+}
+
+// ---------------------------------------------------------------------------
+// Hide overview
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun HideOverviewCard(
+    state: me.weishu.kernelsu.ui.viewmodel.PrivacyUiState,
+    onRefresh: () -> Unit,
+) {
+    val fileAvailable = state.susfs?.available == true
+    val fileValue = when {
+        fileAvailable -> "可用"
+        state.susfs != null -> "不可用"
+        state.loadingApps -> "检测中"
+        else -> "待检测"
+    }
+    val fileTone = when {
+        fileAvailable -> MaterialTheme.colorScheme.primary
+        state.susfs != null -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val selinuxSupported = state.selinuxFeature == "supported" || state.selinuxFeature == "managed"
+    val selinuxValue = when {
+        state.selinuxFeature == "未检测" -> "待检测"
+        selinuxSupported -> "可用"
+        else -> "不可用"
+    }
+    val selinuxTone = when {
+        state.selinuxFeature == "未检测" -> MaterialTheme.colorScheme.outline
+        selinuxSupported -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+    val stealthCount = listOf(
+        state.suppressToast,
+        state.suppressNotifications,
+        state.clearTimelineOnExit,
+    ).count { it }
+    val colorScheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        colorScheme.primary.copy(alpha = 0.16f),
+                        colorScheme.tertiary.copy(alpha = 0.10f),
+                        colorScheme.surfaceContainerLow,
+                    ),
+                ),
+            )
+            .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f), cardShape)
+            .padding(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primary.copy(alpha = 0.16f),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Security,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(23.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "隐藏控制台",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "当前内核能力与本机隐身开关的真实状态。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HideStatTile("文件隐藏", fileValue, fileTone, Modifier.weight(1f))
+                HideStatTile("SELinux 隐藏", selinuxValue, selinuxTone, Modifier.weight(1f))
+                HideStatTile("隐身开关", "$stealthCount/3 开启", colorScheme.primary, Modifier.weight(1f))
+            }
+            Text(
+                "密码门禁已移除：打开本页即可管理。保险箱、时间线与本地登记由设备绑定的 AES-256-GCM 密钥加密保存；任何能打开本应用并进入本页的人都可以读取。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "SUSFS ${state.susfs?.version?.takeIf { it.isNotBlank() } ?: "版本未知"} · 只读检测",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onRefresh,
+                    enabled = !state.busy && !state.loadingApps,
+                ) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (state.loadingApps) "检测中…" else "刷新")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HideStatTile(
+    label: String,
+    value: String,
+    tone: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(tone),
+                )
+                Text(
+                    value,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -433,14 +498,22 @@ private fun VaultCard(
 
     SectionCard(
         title = "保险箱（加密）",
-        subtitle = "标题、内容与备注经 AES-256-GCM 加密后保存在私有存储；不设置自动备份。",
+        subtitle = "标题、内容与备注经设备绑定的 AES-256-GCM 密钥加密保存；不设置自动备份。",
+        icon = Icons.Filled.Shield,
     ) {
         if (state.vault.isEmpty()) {
-            Text(
-                "保险箱为空。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            ) {
+                Text(
+                    "保险箱为空，添加第一条加密记录。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                )
+            }
         } else {
             state.vault.asReversed().forEach { entry ->
                 VaultEntryRow(entry = entry, onDelete = { viewModel.deleteVaultEntry(entry.id) }, busy = state.busy)
@@ -898,20 +971,43 @@ private fun FileVaultCard(
     var path by remember { mutableStateOf("") }
     val susfs = state.susfs
     val available = susfs?.available == true
+    val checking = susfs == null && state.loadingApps
+    val version = susfs?.version?.takeIf { it.isNotBlank() }
 
     SectionCard(
         title = "文件保险箱（SUSFS 隐藏）",
-        subtitle = "需要新内核的 SUSFS v2.4.0+、按 UID 过滤的 sus_path 以及匹配的 ksud；不满足时会明确显示不支持。",
+        subtitle = "通过 SUSFS 按 UID 隐藏共享存储路径；需要新内核与匹配的 ksud，不满足时不提供隐藏按钮。",
+        icon = Icons.Filled.FolderDelete,
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusPill(
+                text = when {
+                    available -> "可用"
+                    checking -> "检测中"
+                    else -> "当前内核不支持"
+                },
+                tone = when {
+                    available -> MaterialTheme.colorScheme.primary
+                    checking -> MaterialTheme.colorScheme.outline
+                    else -> MaterialTheme.colorScheme.error
+                },
+            )
+            if (version != null) {
+                StatusPill("SUSFS $version", MaterialTheme.colorScheme.outline)
+            }
+        }
         if (susfs == null) {
-            if (state.loadingApps) BusyRow("正在只读检测 SUSFS 能力…") else Text(
-                "尚未检测到 SUSFS 能力；请点击上方「刷新只读状态」。",
+            Text(
+                if (checking) "正在只读检测 SUSFS 能力…" else "尚未检测到 SUSFS 能力；请点击上方「刷新」。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             Text(
-                if (available) "当前内核支持：SUSFS ${susfs.version.ifBlank { "版本未知" }}，sus_path 可用。"
+                if (available) "当前内核支持：SUSFS ${version ?: "版本未知"}，sus_path 可用。"
                 else "当前内核不支持按 UID 过滤的 sus_path，未提供可用的隐藏按钮。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
@@ -927,6 +1023,7 @@ private fun FileVaultCard(
                 "检测结果：status=${susfs.status.ifBlank { "空" }}；version=${susfs.version.ifBlank { "空" }}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = FontFamily.Monospace,
             )
         }
         OutlinedTextField(
@@ -934,12 +1031,14 @@ private fun FileVaultCard(
             onValueChange = { path = it },
             label = { Text("要隐藏的共享存储路径（如 /sdcard/Download/secret）") },
             singleLine = true,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
             enabled = available && !state.busy,
         )
         Button(
             onClick = { viewModel.addFileVaultPath(path) },
             enabled = available && !state.busy && path.isNotBlank(),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (available) "提交隐藏路径" else "当前内核不支持")
@@ -951,9 +1050,31 @@ private fun FileVaultCard(
         )
         if (state.registeredPaths.isNotEmpty()) {
             HorizontalDivider()
-            Text("本次登记（仅本地记录）", style = MaterialTheme.typography.labelLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "本次登记（仅本地记录）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusPill("${state.registeredPaths.size} 条", MaterialTheme.colorScheme.outline)
+            }
             state.registeredPaths.asReversed().forEach { p ->
-                Text("· $p", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                ) {
+                    Text(
+                        "· $p",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
             Text(
                 "此列表只是本机加密记录，不是内核查询结果；重启后内核是否保留隐藏路径取决于内核/ksud 的持久化实现。",
@@ -984,11 +1105,11 @@ private fun TimelineCard(
 ) {
     SectionCard(
         title = "时间线",
-        subtitle = "仅记录本管理器发起的本地操作；默认加密保存。",
+        subtitle = "仅记录本管理器发起的本地操作；记录加密保存在本机。",
     ) {
         if (state.timeline.isEmpty()) {
             Text(
-                "时间线为空。",
+                "还没有本地操作记录。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1072,15 +1193,35 @@ private fun SelinuxCard(
     viewModel: PrivacyCenterViewModel,
 ) {
     val featureAvailable = state.selinuxFeature == "supported" || state.selinuxFeature == "managed"
+    val badge = when {
+        state.selinuxFeature == "未检测" -> "待检测"
+        featureAvailable -> "可用"
+        else -> "当前内核不支持"
+    }
     SectionCard(
         title = "隐藏 SELinux 修改",
         subtitle = "独立开关；不依赖旧版隐藏套件。",
+        icon = Icons.Filled.Security,
     ) {
-        Text(
-            "功能状态：${state.selinuxFeature}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusPill(
+                text = badge,
+                tone = when {
+                    state.selinuxFeature == "未检测" -> MaterialTheme.colorScheme.outline
+                    featureAvailable -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.error
+                },
+            )
+            Text(
+                "功能状态：${state.selinuxFeature}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
         SwitchRow(
             title = if (state.selinuxEnabled) "隐藏 SELinux 修改：已开启" else "隐藏 SELinux 修改：已关闭",
             subtitle = when {
@@ -1112,6 +1253,7 @@ private fun StealthCard(
     SectionCard(
         title = "隐身与清理",
         subtitle = "只控制本管理器自己的数据与提示；不能隐藏内核/其他组件的行为。",
+        icon = Icons.Filled.DeleteSweep,
     ) {
         SwitchRow(
             title = "静默 Toast",
@@ -1128,14 +1270,14 @@ private fun StealthCard(
             enabled = true,
         )
         SwitchRow(
-            title = "退出/锁屏时清理本地记录",
-            subtitle = "锁定或离开时清空本地时间线与租约记录；不撤回内核授权，不终止 root 进程。",
+            title = "离开/锁屏时清理本地记录",
+            subtitle = "离开本页或锁屏时清空本地时间线与租约记录；不撤回内核授权，不终止 root 进程。",
             checked = state.clearTimelineOnExit,
             onCheckedChange = viewModel::setClearTimelineOnExit,
             enabled = true,
         )
         Text(
-            "已启用：allowBackup=false、excludeFromRecents=true、隐私页 FLAG_SECURE；退出/锁屏自动清除内存密钥。",
+            "应用已启用：allowBackup=false、excludeFromRecents=true；隐私页启用 FLAG_SECURE。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1144,13 +1286,6 @@ private fun StealthCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(
-            onClick = viewModel::lock,
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("立即锁定并清除内存密钥")
-        }
     }
 }
 
@@ -1166,16 +1301,17 @@ private fun ResetCard(
     var showReset by remember { mutableStateOf(false) }
     SectionCard(
         title = "重置隐私中心",
-        subtitle = "只在真实视图可用，且需要手动确认。",
+        subtitle = "清除本机隐私数据并重新初始化；需手动确认。",
     ) {
         Text(
-            "将删除真实/诱饵 PIN、两套加密保险箱、时间线、租约、路径登记与系统验证包装。不会撤回内核授权，也不会终止 root 进程。",
+            "将删除本机加密保险箱、时间线、租约、路径登记与设备密钥，并立即重新初始化空保险箱。旧版 PIN 配置与诱饵数据也会一并清除。不会撤回内核授权，也不会终止 root 进程。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedButton(
             onClick = { showReset = true },
             enabled = !state.busy,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("重置隐私中心…", color = MaterialTheme.colorScheme.error)
@@ -1186,7 +1322,7 @@ private fun ResetCard(
             onDismissRequest = { showReset = false },
             title = { Text("确认重置隐私中心？") },
             text = {
-                Text("此操作不可恢复：真实 PIN、诱饵 PIN、保险箱明文、时间线、租约、路径登记和系统锁屏验证包装都会被删除。")
+                Text("此操作不可恢复：保险箱、时间线、租约、路径登记、旧版 PIN 配置与设备密钥都会被删除，并重新初始化空保险箱。")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -1211,22 +1347,82 @@ private fun ResetCard(
 private fun SectionCard(
     title: String,
     subtitle: String? = null,
+    icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (icon != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             content()
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, tone: Color) {
+    Surface(
+        shape = CircleShape,
+        color = tone.copy(alpha = 0.12f),
+        contentColor = tone,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(tone),
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -1240,12 +1436,19 @@ private fun SwitchRow(
     enabled: Boolean,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -1258,21 +1461,6 @@ private fun SwitchRow(
             enabled = enabled,
         )
     }
-}
-
-@Composable
-private fun PinField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { input ->
-            if (input.length <= 12 && input.all { it.isDigit() }) onValueChange(input)
-        },
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
@@ -1301,15 +1489,28 @@ private fun CodeBox(text: String) {
 @Composable
 private fun MessageBanner(text: String?, isError: Boolean, onDismiss: () -> Unit) {
     if (text.isNullOrBlank()) return
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val tone = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isError) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+        ),
+        border = BorderStroke(1.dp, tone.copy(alpha = 0.25f)),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onDismiss) { Text("关闭") }
