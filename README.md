@@ -30,10 +30,14 @@ make O=out ARCH=arm64 CC=clang ... Image.gz
 - 参考 defconfig：[`kernel-src-4.19/chopin_defconfig`](kernel-src-4.19/chopin_defconfig)
 - 构建 workflow：[`.github/workflows/kernel-419-build.yml`](.github/workflows/kernel-419-build.yml)
 - 刷机包命名：`Nyx_kernel_chopin_4.19.325_exp_v1.zip`（boot 分区；不含 vendor_boot / dtbo / vbmeta / vendor `.ko`）
+- CI 构建记录：[Actions run 52158898350](https://github.com/zyuccb/nyx-kernel/actions/runs/52158898350)（全部步骤通过；仅编译/静态检查/打包，未上机）
+- 实验版发布：[kernel-4.19-exp-v1](https://github.com/zyuccb/nyx-kernel/releases/tag/kernel-4.19-exp-v1)（刷机包、完整源码包、补丁、配置与检查脚本）
+
+SUSFS 版本说明：这里用的是 SUSFS **v2.4.0**。v2.4.0 代码取自上游 GitLab [`simonpunk/susfs4ksu`](https://gitlab.com/simonpunk/susfs4ksu) 的 `gki-android12-5.10` @ `784ac9e`；官方 4.19 分支只维护到 v1.5.5，2.x 只维护 GKI，因此 4.19 版本是手工回移植（参考 [qiao 的 4.19 树](https://github.com/qiao-q-bot/kernel_oneplus_sdm845-4.19/commit/3885132c0066709c78a9c9b59d6c0d527b04717a)），只经过编译/静态检查，没有运行验证。
 
 **状态：实验性，未刷机、未启动测试。** 构建/静态校验结果以 GitHub Actions 的运行记录及 `BUILD_INFO.txt` 为准。设备 bootloader 未解锁时不能刷入；不要把这个 4.19 移植当作已验证的日常内核。
 
-已知边界：MIUI 自带的 10 个 4.14.186 vendor `.ko` 不能在 4.19 加载（8 个功能由 froyo 内建，`met` / `sla` 缺失）；基座保留 LTO / CFI / Shadow Call Stack；SUSFS 日志开启；KSU 管理器未随本次范围重编或联调。
+已知边界：MIUI 自带的 10 个 4.14.186 vendor `.ko` 不能在 4.19 加载（8 个功能由 froyo 内建，`met` / `sla` 缺失）；基座保留 LTO / CFI / Shadow Call Stack；SUSFS 日志开启；SUSFS 的 `vendor/susfs.config` 片段不参与构建（生效配置为 `chopin_defconfig`）；KSU 管理器未随本次范围重编或联调，上游多签名兼容逻辑仍在，管理器身份未做运行时验证。
 
 ## 编译管理器
 
@@ -54,4 +58,4 @@ cd manager
 
 ## 状态
 
-开发中，未在真机长时间验证。4.19.325 为实验移植，未刷机、未启动验证。
+开发中，未在真机长时间验证。4.19.325 为实验移植，CI 编译/静态检查/打包已通过，未刷机、未启动验证。
