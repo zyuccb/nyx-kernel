@@ -159,8 +159,8 @@ fun SettingPagerMaterial(
                 content = listOf {
                     SegmentedListItem(
                         onClick = { navigator.push(Route.Privacy) },
-                        headlineContent = { Text("隐私中心") },
-                        supportingContent = { Text("隐藏与隐身 · 保险箱 · 限时 root · 文件隐藏 · 时间线") },
+                        headlineContent = { Text("隐藏性检测") },
+                        supportingContent = { Text("KSU 痕迹 · su_compat · root 符号 · SUSFS") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

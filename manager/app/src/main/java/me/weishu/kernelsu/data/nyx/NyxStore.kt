@@ -6,7 +6,7 @@ import me.weishu.kernelsu.ui.util.getRootShell
 /**
  * NYX 控制平面的管理器侧持久化。
  *
- * - 使用独立 SharedPreferences（nyx_control / nyx_audit），不读写 vNext 的 nyx_privacy/nyx_stealth。
+ * - 使用独立 SharedPreferences（nyx_control / nyx_audit），与 KSU 隐藏性检测状态相互分离。
  * - MODE_PRIVATE + manifest allowBackup=false；依赖系统存储加密。不引入新依赖/自造密钥，
  *   因此这里不宣称“应用层加密”，也不把救援快照/审计导出到媒体存储（仅用户主动 SAF 导出）。
  * - 所有写路径先做结构校验；非法输入不覆盖已发布/上一稳定策略。

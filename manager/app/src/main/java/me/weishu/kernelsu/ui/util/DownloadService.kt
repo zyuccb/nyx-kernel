@@ -149,26 +149,20 @@ class DownloadService : Service() {
                 DownloadManager.markCompleted(id, uri)
 
                 notificationManager.cancel(id)
-                // Completion notifications are optional; stealth mode suppresses them
-                // (the mandatory foreground download notification cannot be hidden).
-                if (!StealthPrefs.suppressNotifications(this@DownloadService)) {
-                    notificationManager.notify(
-                        COMPLETION_NOTIFICATION_ID_BASE + id,
-                        buildCompletionNotification(id, target.name, uri)
-                    )
-                }
+                notificationManager.notify(
+                    COMPLETION_NOTIFICATION_ID_BASE + id,
+                    buildCompletionNotification(id, target.name, uri)
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DownloadManager.markFailed(id, e.message ?: "Unknown error")
 
                 notificationManager.cancel(id)
-                if (!StealthPrefs.suppressNotifications(this@DownloadService)) {
-                    notificationManager.notify(
-                        COMPLETION_NOTIFICATION_ID_BASE + id,
-                        buildFailureNotification(target.name)
-                    )
-                }
+                notificationManager.notify(
+                    COMPLETION_NOTIFICATION_ID_BASE + id,
+                    buildFailureNotification(target.name)
+                )
             } finally {
                 activeJobs.remove(id)
                 stopForegroundIfIdle()

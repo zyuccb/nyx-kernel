@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
  * - 本文件只描述管理器本地可保存/校验的数据；不代表任何内核功能已实现。
  * - 策略 JSON 与契约 §4.1 对齐：targets/templates、schema=1、内核按 UID 匹配；
  *   package↔UID 绑定只在发布时由管理器校验（见 NyxPolicyValidator.validateBindings）。
- * - 与 vNext 的 PrivacyStore/StealthPrefs 完全分离，不读写其键。
+ * - 与隐藏性检测页的 su_compat 开关完全分离，不读写其键。
  */
 
 const val NYX_DEFAULT_DETECTOR_PACKAGE = "com.chunqiunativecheck"

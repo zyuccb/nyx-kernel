@@ -407,13 +407,13 @@ fun SettingPagerMiuix(
                             .fillMaxWidth(),
                     ) {
                         ArrowPreference(
-                            title = "隐私中心",
-                            summary = "隐藏与隐身 · 保险箱 · 限时 root · 文件隐藏 · 时间线",
+                            title = "隐藏性检测",
+                            summary = "KSU 痕迹 · su_compat · root 符号 · SUSFS",
                             startAction = {
                                 Icon(
                                     Icons.Rounded.Policy,
                                     modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = "隐私中心",
+                                    contentDescription = "隐藏性检测",
                                     tint = colorScheme.onBackground
                                 )
                             },
