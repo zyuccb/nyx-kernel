@@ -1,0 +1,276 @@
+name: Build Nyx Kernel 4.19.325 (chopin)
+
+# Experimental Linux 4.19.325 port for chopin / MIUI 14 (Android 13).
+# Base: froyoandroid/kernel_chopin_mt6893_4.19 @ 191213e9
+#       + SukiSU-Nova (builtin-new) + SUSFS v2.4.0.
+# This workflow only builds and packages. It never flashes or writes a device
+# partition, and the resulting kernel has not been boot-tested on hardware.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kernel/nyx-4.19
+    paths:
+      - ".github/workflows/kernel-419-build.yml"
+      - "kernel-src-4.19/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chopin-419-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SRC_REPO: froyoandroid/kernel_chopin_mt6893_4.19
+  SRC_COMMIT: 191213e926ce2ac7480bf71c43c7d5d459a4c8f7
+  SRC_SHA256: 8a4aadb09342176a628116067f35deb4b72ef8645a1321abe12900123deb2b6a
+  TC_URL: https://github.com/Samw662/aosp-clang-toolchains/releases/download/clang-22/clang-r596125.tar.gz
+  TC_SHA256: 454685862def8a53d05c4e0e55a0bbd93f2d3f55e51d0f58cc682bc4fbc51d0b
+  TC_NAME: aosp-clang-r596125
+  AK3_REPO: froyoandroid/AnyKernel3
+  AK3_COMMIT: 1b69e9cc2d7baf7287a8dcf7544ab5506822d7a1
+  KSU_VERSION: "41000"
+  KSU_VERSION_FULL: v4.1.0-5a3ec414@builtin-new
+  KSU_PACKAGE_NAME: com.nyx.manager
+  KSU_EXPECTED_SIZE: "0x2fc"
+  KSU_EXPECTED_HASH: 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+  KSU_COMMIT: 5a3ec4145059ed2c4f22c70a16a28a616e104c33
+  SUSFS_VERSION: "2.4.0"
+  ZIP_NAME: Nyx_kernel_chopin_4.19.325_exp_v1.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev build-essential git \
+            python3 perl cpio xz-utils gzip tar ca-certificates curl patch file \
+            unzip zip ccache \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi gcc-aarch64-linux-gnu \
+            libxml2
+          echo "nproc=$(nproc)"
+          free -h || true
+          df -h / /home/runner/work
+
+      - name: Fetch AOSP clang r596125
+        run: |
+          set -euo pipefail
+          TC_TAR="$RUNNER_TEMP/clang-r596125.tar.gz"
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$TC_TAR" "$TC_URL"
+          echo "${TC_SHA256}  ${TC_TAR}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/toolchain"
+          tar -xzf "$TC_TAR" -C "$RUNNER_TEMP/toolchain"
+          rm -f "$TC_TAR"
+          CLANG_BIN=$(find "$RUNNER_TEMP/toolchain" -path '*/bin/clang' -print -quit)
+          test -n "$CLANG_BIN"
+          TC_DIR=$(dirname "$(dirname "$CLANG_BIN")")
+          test -x "$TC_DIR/bin/clang"
+          echo "TC_DIR=$TC_DIR" >> "$GITHUB_ENV"
+          echo "Toolchain root: $TC_DIR"
+          "$TC_DIR/bin/clang" --version | head -n 3
+          "$TC_DIR/bin/ld.lld" --version | head -n 2 || true
+
+      - name: Fetch froyo chopin 4.19.325 source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/src"
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/froyo.tar.gz" \
+            "https://codeload.github.com/${SRC_REPO}/tar.gz/${SRC_COMMIT}"
+          echo "${SRC_SHA256}  $RUNNER_TEMP/froyo.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/froyo.tar.gz" -C "$RUNNER_TEMP/src" --strip-components=1
+          rm -f "$RUNNER_TEMP/froyo.tar.gz"
+          test -f "$RUNNER_TEMP/src/Makefile"
+          head -n 4 "$RUNNER_TEMP/src/Makefile"
+
+      - name: Apply Nyx 4.19 source patch
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          PATCH_FILE="$GITHUB_WORKSPACE/kernel-src-4.19/nyx-kernel-changes.patch"
+          test -f "$PATCH_FILE"
+          # git apply works outside a git repository and handles new files and
+          # the KSU source tree cleanly (unlike plain patch on some hunks).
+          git apply --check --whitespace=nowarn "$PATCH_FILE"
+          git apply --whitespace=nowarn "$PATCH_FILE"
+          test -f drivers/kernelsu/ksu.c
+          test -f fs/susfs.c
+          test -f include/linux/susfs.h
+          echo "source patch applied"
+          grep -nE '^CONFIG_ZRAM=y$|^CONFIG_KSU=y$|^CONFIG_KSU_SUSFS=y$|^CONFIG_LOCALVERSION=""$' \
+            arch/arm64/configs/chopin_defconfig || true
+
+      - name: Build kernel + DTB
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          export PATH="$TC_DIR/bin:$PATH"
+          {
+            echo "=== toolchain ==="
+            "$TC_DIR/bin/clang" --version | head -n 3
+            echo "=== defconfig ==="
+            make O=out ARCH=arm64 \
+              CC="ccache clang" LLVM=1 LLVM_IAS=1 \
+              CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+              KCFLAGS="-Wno-strict-prototypes -Wno-implicit-int" \
+              chopin_defconfig
+            echo "=== build ==="
+            make -j"$(nproc --all)" O=out ARCH=arm64 \
+              CC="ccache clang" LLVM=1 LLVM_IAS=1 \
+              CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+              KCFLAGS="-Wno-strict-prototypes -Wno-implicit-int" \
+              Image.gz dtbs
+          } 2>&1 | tee "$RUNNER_TEMP/build.log"
+          test -f out/arch/arm64/boot/Image.gz
+          test -f out/arch/arm64/boot/dts/mediatek/mt6893.dtb
+          test -f out/vmlinux
+
+      - name: Verify KSU / SUSFS / MIUI config and DTB labels
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          CONFIG=out/.config
+          test -f "$CONFIG"
+          check_y() {
+            grep -q "^$1=y$" "$CONFIG" || { echo "FAIL: missing $1=y" >&2; exit 1; }
+          }
+          for opt in CONFIG_ZRAM CONFIG_ZSMALLOC \
+            CONFIG_KSU CONFIG_KSU_LSM_SECURITY_HOOKS CONFIG_KSU_HEURISTIC_IN_TREE_BUILD \
+            CONFIG_KSU_FEATURE_ADBROOT CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_INLINE_HOOK \
+            CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT CONFIG_KSU_SUSFS_SUS_KSTAT \
+            CONFIG_KSU_SUSFS_SPOOF_UNAME CONFIG_KSU_SUSFS_ENABLE_LOG \
+            CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+            CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+            CONFIG_KSU_SUSFS_SUS_MAP CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
+            check_y "$opt"
+          done
+          grep -q '^CONFIG_LOCALVERSION=""$' "$CONFIG" || { echo "FAIL: CONFIG_LOCALVERSION is not empty" >&2; exit 1; }
+          if grep -q '^CONFIG_KPM=y$' "$CONFIG"; then
+            echo "FAIL: CONFIG_KPM must remain disabled for 4.19" >&2; exit 1
+          fi
+          test "$(cat out/include/config/kernel.release)" = "4.19.325"
+          test -f drivers/kernelsu/ksu.c
+          test -f fs/susfs.c
+          test -f include/linux/susfs.h
+          grep -q '^CONFIG_KSU=y$' "$CONFIG"
+          strings out/vmlinux > "$RUNNER_TEMP/vmlinux.strings"
+          grep -qF "$KSU_PACKAGE_NAME" "$RUNNER_TEMP/vmlinux.strings"
+          grep -qF "$KSU_EXPECTED_HASH" "$RUNNER_TEMP/vmlinux.strings"
+          grep -qF -- "version: ${KSU_VERSION}" "$RUNNER_TEMP/build.log" || \
+            grep -qF -- "KernelSU version: ${KSU_VERSION}" "$RUNNER_TEMP/build.log" || \
+            { echo "FAIL: KSU version ${KSU_VERSION} not found in build log" >&2; exit 1; }
+          grep -qF -- "${KSU_VERSION_FULL}" "$RUNNER_TEMP/build.log" || \
+            { echo "FAIL: pinned KSU full version ${KSU_VERSION_FULL} not found in build log" >&2; exit 1; }
+          python3 "$GITHUB_WORKSPACE/kernel-src-4.19/scripts/check-dtb-labels.py" \
+            out/arch/arm64/boot/dts/mediatek/mt6893.dtb \
+            "$GITHUB_WORKSPACE/kernel-src-4.19/scripts/required-dtb-labels.txt"
+          echo "all config + identity + DTB label checks passed"
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          AK3_DIR="$RUNNER_TEMP/ak3"
+          rm -rf "$AK3_DIR"
+          git init -q "$AK3_DIR"
+          git -C "$AK3_DIR" remote add origin "https://github.com/${AK3_REPO}.git"
+          git -C "$AK3_DIR" fetch -q --depth 1 origin "$AK3_COMMIT"
+          git -C "$AK3_DIR" checkout -q FETCH_HEAD
+          test "$(git -C "$AK3_DIR" rev-parse HEAD)" = "$AK3_COMMIT"
+          # Keep the stock AK3 installer and tools, but drop repo metadata and
+          # the unused template module/patch/ramdisk placeholders.
+          rm -rf "$AK3_DIR/.git" "$AK3_DIR/.github" "$AK3_DIR/README.md" \
+            "$AK3_DIR/modules" "$AK3_DIR/patch" "$AK3_DIR/ramdisk"
+          cp "$GITHUB_WORKSPACE/kernel-src-4.19/anykernel.sh" "$AK3_DIR/anykernel.sh"
+          cp out/arch/arm64/boot/Image.gz "$AK3_DIR/Image.gz"
+          cp out/arch/arm64/boot/dts/mediatek/mt6893.dtb "$AK3_DIR/dtb"
+          # Root marker: without it AnyKernel3's setup_ak() auto-moves dtb into
+          # vendor_boot-files whenever vendor_boot exists, and the new DTB would
+          # be dropped from the boot partition.
+          : > "$AK3_DIR/vendor_v3_setup"
+          cd "$AK3_DIR"
+          zip -r9 "$RUNNER_TEMP/$ZIP_NAME" . -x '*.git*'
+          python3 "$GITHUB_WORKSPACE/kernel-src-4.19/scripts/check-package.py" "$RUNNER_TEMP/$ZIP_NAME"
+          unzip -l "$RUNNER_TEMP/$ZIP_NAME" | sed -n '1,80p'
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          set -euo pipefail
+          ARTIFACTS="$RUNNER_TEMP/artifacts"
+          rm -rf "$ARTIFACTS"
+          mkdir -p "$ARTIFACTS"
+          cd "$RUNNER_TEMP/src" 2>/dev/null || cd "$RUNNER_TEMP"
+          if [ -f out/arch/arm64/boot/Image.gz ]; then cp -f out/arch/arm64/boot/Image.gz "$ARTIFACTS/Image.gz"; fi
+          if [ -f out/arch/arm64/boot/dts/mediatek/mt6893.dtb ]; then cp -f out/arch/arm64/boot/dts/mediatek/mt6893.dtb "$ARTIFACTS/mt6893.dtb"; fi
+          if [ -f out/.config ]; then cp -f out/.config "$ARTIFACTS/chopin-4.19.config"; fi
+          if [ -f "$RUNNER_TEMP/build.log" ]; then cp -f "$RUNNER_TEMP/build.log" "$ARTIFACTS/build.log"; fi
+          if [ -f "$RUNNER_TEMP/$ZIP_NAME" ]; then cp -f "$RUNNER_TEMP/$ZIP_NAME" "$ARTIFACTS/"; fi
+          for f in nyx-kernel-changes.patch anykernel.sh README.md chopin_defconfig \
+            scripts/check-dtb-labels.py scripts/check-package.py \
+            scripts/required-dtb-labels.txt; do
+            if [ -f "$GITHUB_WORKSPACE/kernel-src-4.19/$f" ]; then
+              cp -f "$GITHUB_WORKSPACE/kernel-src-4.19/$f" "$ARTIFACTS/$(basename "$f")"
+            fi
+          done
+          CLANG_VERSION="unknown"
+          if [ -n "${TC_DIR:-}" ] && [ -x "$TC_DIR/bin/clang" ]; then
+            CLANG_VERSION=$("$TC_DIR/bin/clang" --version | head -n 1)
+          fi
+          KERNEL_RELEASE="unknown"
+          if [ -f out/include/config/kernel.release ]; then
+            KERNEL_RELEASE=$(cat out/include/config/kernel.release)
+          fi
+          WORKFLOW_COMMIT=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD 2>/dev/null || echo unknown)
+          {
+            echo "project=Nyx Kernel 4.19 (experimental, unbooted port)"
+            echo "experimental=yes"
+            echo "boot_tested=no"
+            echo "source_repo=${SRC_REPO}"
+            echo "source_commit=${SRC_COMMIT}"
+            echo "source_archive_sha256=${SRC_SHA256}"
+            echo "susfs_version=${SUSFS_VERSION}"
+            echo "ksu_commit=${KSU_COMMIT}"
+            echo "ksu_version=${KSU_VERSION}"
+            echo "ksu_version_full=${KSU_VERSION_FULL}"
+            echo "ksu_package_name=${KSU_PACKAGE_NAME}"
+            echo "ksu_expected_size=${KSU_EXPECTED_SIZE}"
+            echo "ksu_expected_hash=${KSU_EXPECTED_HASH}"
+            echo "toolchain=${TC_NAME}"
+            echo "clang_version=${CLANG_VERSION}"
+            echo "kernel_release=${KERNEL_RELEASE}"
+            echo "ak3_repo=${AK3_REPO}"
+            echo "ak3_commit=${AK3_COMMIT}"
+            echo "workflow_repo=${GITHUB_REPOSITORY}"
+            echo "workflow_commit=${WORKFLOW_COMMIT}"
+            echo "workflow_run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if [ -f "$RUNNER_TEMP/$ZIP_NAME" ]; then
+              echo "flashable_zip=${ZIP_NAME}"
+            else
+              echo "flashable_zip=not-built"
+            fi
+          } > "$ARTIFACTS/BUILD_INFO.txt"
+          (cd "$ARTIFACTS" && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS)
+          ls -lh "$ARTIFACTS"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chopin-4.19-nyx-kernel
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: warn
+          retention-days: 30
