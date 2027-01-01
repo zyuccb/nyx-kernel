@@ -148,6 +148,11 @@ jobs:
           test -d "$KSUSRC/kernel"
           rm -rf drivers/kernelsu
           cp -a "$KSUSRC/kernel" drivers/kernelsu
+          # In the upstream repo kernel/include/uapi is a symlink to ../.. /uapi.
+          # We copy only kernel/, so materialize the UAPI headers in-tree.
+          rm -f drivers/kernelsu/include/uapi
+          cp -a "$KSUSRC/uapi" drivers/kernelsu/include/uapi
+          test -f drivers/kernelsu/include/uapi/supercall.h
           python3 "$GITHUB_WORKSPACE/kernel-src/ksu-main-fixup.py" "$SRC_DIR"
           test -f drivers/kernelsu/Kbuild
           grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' drivers/kernelsu/Kbuild || {
