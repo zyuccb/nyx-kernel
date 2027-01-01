@@ -1,9 +1,11 @@
 name: Build NYX Kernel (chopin)
 
 # Cloud build for the NYX kernel base:
-#   clean Chopin 4.14.186 @0647a49c9 + NYX combined patch (SukiSU-Nova builtin-new
-#   @5a3ec414 + SUSFS + NYX manager identity). Produces Image.gz, the resolved
-#   config, build.log and SHA256SUMS only. It never touches a device or partition.
+#   clean Chopin 4.14.186 @0647a49c9 + NYX combined kernel patch, then overlays
+#   SukiSU-Nova main (UAPI 7, kprobes/tracepoint hooks) for the KSU driver while
+#   keeping the NYX manager identity, SUSFS kernel support and old manual-hook
+#   call sites compiled out. Produces Image.gz, the resolved config, build.log
+#   and SHA256SUMS only. It never touches a device or partition.
 #
 # The kernel source is extracted into $RUNNER_TEMP (outside the checkout git
 # repository). If it were inside the repository, `git apply` would be scoped to
@@ -41,6 +43,10 @@ jobs:
       KSU_PACKAGE_NAME: com.nyx.manager
       KSU_EXPECTED_SIZE: "0x2fc"
       KSU_EXPECTED_HASH: 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+      KSU_VERSION_FULL: v4.1.0-4d2be92@main
+      KSU_SRC_URL: https://codeload.github.com/SukiSU-Nova/SukiSU-Nova/tar.gz/4d2be92086794b33afad813e7e032dab99a97623
+      KSU_SRC_SHA256: fa5a639646490830c1410fc94167ac3aafacd574ef7043b2202d84024b9b82d9
+      KSU_SRC_COMMIT: 4d2be92086794b33afad813e7e032dab99a97623
     steps:
       - name: Checkout NYX kernel branch
         uses: actions/checkout@v4
@@ -121,14 +127,39 @@ jobs:
           for f in drivers/kernelsu/ksu.c fs/susfs.c; do
             [ -f "$f" ] || { echo "ERROR: missing $f after patch"; exit 1; }
           done
-          grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' drivers/kernelsu/Makefile || {
-            echo "ERROR: NYX manager identity line missing in drivers/kernelsu/Makefile"; exit 1;
-          }
           grep -q '^CONFIG_KSU=y' kernel-src/nyx_defconfig || {
             echo "ERROR: CONFIG_KSU missing in kernel-src/nyx_defconfig"; exit 1;
           }
-          echo "patch applied OK; KSU identity line:"
-          grep 'KSU_PACKAGE_NAME :=' drivers/kernelsu/Makefile | head -n 1
+          echo "NYX patch applied; old builtin-new KSU installed (will be replaced)"
+          df -h / /home/runner/work
+
+      - name: Overlay SukiSU-Nova main KSU (UAPI 7) and adapt 4.14 hooks
+        run: |
+          set -euo pipefail
+          SRC_DIR="$RUNNER_TEMP/chopin-build"
+          cd "$SRC_DIR"
+          KSU_TAR="$RUNNER_TEMP/ksu-main.tar.gz"
+          KSUSRC="$RUNNER_TEMP/ksu-main-src"
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$KSU_TAR" "$KSU_SRC_URL"
+          echo "$KSU_SRC_SHA256  $KSU_TAR" | sha256sum -c -
+          rm -rf "$KSUSRC"
+          mkdir -p "$KSUSRC"
+          tar -xzf "$KSU_TAR" -C "$KSUSRC" --strip-components=1
+          test -d "$KSUSRC/kernel"
+          rm -rf drivers/kernelsu
+          cp -a "$KSUSRC/kernel" drivers/kernelsu
+          python3 "$GITHUB_WORKSPACE/kernel-src/ksu-main-fixup.py" "$SRC_DIR"
+          test -f drivers/kernelsu/Kbuild
+          grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' drivers/kernelsu/Kbuild || {
+            echo "ERROR: NYX manager identity missing in KSU main Kbuild"; exit 1;
+          }
+          grep -qE '^KSU_VERSION +:= 41000' drivers/kernelsu/Kbuild || {
+            echo "ERROR: KSU version pin missing in KSU main Kbuild"; exit 1;
+          }
+          grep -q 'KERNEL_SU_UAPI_VERSION = 7' drivers/kernelsu/include/uapi/supercall.h || {
+            echo "ERROR: expected KSU UAPI 7"; exit 1;
+          }
+          echo "SukiSU-Nova main overlay OK: $KSU_SRC_COMMIT"
           df -h / /home/runner/work
 
       - name: Build Image.gz
@@ -153,9 +184,21 @@ jobs:
           [ -f "$SRC_DIR/out/arch/arm64/boot/Image.gz" ] && cp -f "$SRC_DIR/out/arch/arm64/boot/Image.gz" artifacts/Image.gz || true
           [ -f "$SRC_DIR/out/.config" ] && cp -f "$SRC_DIR/out/.config" artifacts/config || true
           [ -f "$SRC_DIR/kernel-src/nyx_defconfig" ] && cp -f "$SRC_DIR/kernel-src/nyx_defconfig" artifacts/nyx_defconfig || true
-          if [ -f "$SRC_DIR/drivers/kernelsu/Makefile" ]; then
-            grep -E '^(KSU_PACKAGE_NAME|KSU_EXPECTED_SIZE|KSU_EXPECTED_HASH|KSU_VERSION)' \
-              "$SRC_DIR/drivers/kernelsu/Makefile" > artifacts/ksu-identity.txt 2>/dev/null || true
+          {
+            echo "ksu_source_repository=SukiSU-Nova/SukiSU-Nova"
+            echo "ksu_source_branch=main"
+            echo "ksu_source_commit=$KSU_SRC_COMMIT"
+            echo "ksu_source_archive_sha256=$KSU_SRC_SHA256"
+            echo "ksu_uapi_version=7"
+            echo "KSU_PACKAGE_NAME=$KSU_PACKAGE_NAME"
+            echo "KSU_EXPECTED_SIZE=$KSU_EXPECTED_SIZE"
+            echo "KSU_EXPECTED_HASH=$KSU_EXPECTED_HASH"
+            echo "KSU_VERSION=$KSU_VERSION"
+            echo "KSU_VERSION_FULL=$KSU_VERSION_FULL"
+          } > artifacts/ksu-identity.txt
+          if [ -f artifacts/build.log ]; then
+            grep -E 'SukiSU version:|KernelSU Manager package name:|KernelSU Manager signature size:|KernelSU Manager signature hash:' \
+              artifacts/build.log | head -n 20 >> artifacts/ksu-identity.txt 2>/dev/null || true
           fi
           {
             echo "repository=${{ github.repository }}"
@@ -165,6 +208,9 @@ jobs:
             echo "event=${{ github.event_name }}"
             echo "sha=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "source_archive_sha256=$SRC_SHA256"
+            echo "ksu_source_commit=$KSU_SRC_COMMIT"
+            echo "ksu_source_archive_sha256=$KSU_SRC_SHA256"
+            echo "ksu_uapi_version=7"
             echo "date_utc=$(date -u +%FT%TZ)"
             if [ -f artifacts/Image.gz ]; then
               echo "image_size=$(stat -c%s artifacts/Image.gz)"
