@@ -133,6 +133,5 @@ enum class BottomBarDestination(
     Home(R.string.home, Icons.Rounded.Cottage),
     SuperUser(R.string.superuser, Icons.Rounded.Security),
     Module(R.string.module, Icons.Rounded.Extension),
-    Detect(R.string.nyx_detect, Icons.Rounded.HealthAndSafety),
     Setting(R.string.settings, Icons.Rounded.Settings)
 }

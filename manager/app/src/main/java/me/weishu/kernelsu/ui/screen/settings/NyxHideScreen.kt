@@ -107,19 +107,6 @@ fun NyxHideScreen() {
                         .verticalScroll(rememberScrollState())
                 ) {
         ArrowPreference(
-            title = "反检测体检",
-            summary = "扫描 su、/data/adb 痕迹、挂载表、签名，给出暴露评分",
-            startAction = {
-                Icon(
-                    Icons.Rounded.Security,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { auditTrace(context) { navigator.push(Route.NyxReport("Nyx 报告", it)) } },
-        )
-        ArrowPreference(
             title = "一键隐藏",
             summary = "隐藏挂载、SELinux 修改、BL 状态、su/ksu 路径与残留",
             startAction = {

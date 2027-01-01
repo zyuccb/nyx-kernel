@@ -112,28 +112,6 @@ internal fun persistHiding(context: Context, enabled: Boolean) {
 }
 
 
-internal fun auditTrace(context: Context, onReport: (String) -> Unit) {
-    thread {
-        var score = 100
-        val sb = StringBuilder("Nyx 反检测体检\n")
-        val suPaths = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su")
-        val su = suPaths.filter { File(it).exists() }
-        if (su.isNotEmpty()) { score -= 25; sb.appendLine("- su 二进制：发现 " + su.joinToString()) } else sb.appendLine("- su 二进制：未发现")
-        val adb = listOf("/data/adb/ksu", "/data/adb/modules", "/data/adb/magisk").filter { File(it).exists() }
-        if (adb.isNotEmpty()) { score -= 20; sb.appendLine("- /data/adb 痕迹：" + adb.joinToString()) } else sb.appendLine("- /data/adb 痕迹：干净")
-        val mounts = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
-        val sus = listOf("magisk", "ksu", "susfs").filter { mounts.contains(it, true) }
-        if (sus.isNotEmpty()) { score -= 20; sb.appendLine("- 挂载表泄漏：" + sus.joinToString()) } else sb.appendLine("- 挂载表：干净")
-        if (Build.TAGS?.contains("test-keys") == true) { score -= 15; sb.appendLine("- 系统签名：test-keys") } else sb.appendLine("- 系统签名：正常")
-        val enforce = runCatching { File("/sys/fs/selinux/enforce").readText().trim() }.getOrDefault("?")
-        sb.appendLine("- SELinux：" + enforce)
-        sb.appendLine("- 暴露评分：" + score.coerceAtLeast(0) + "/100")
-        sb.appendLine(if (score >= 85) "结论：很干净" else if (score >= 60) "结论：有痕迹，建议一键隐藏" else "结论：高风险，先开一键隐藏")
-        val report = sb.toString()
-        android.os.Handler(context.mainLooper).post { onReport(report) }
-    }
-}
-
 internal fun oneClickHide(context: Context) {
     thread {
         val configOk = hideConfig
@@ -331,7 +309,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
         }
         ArrowPreference(
             title = "隐藏与反检测",
-            summary = "体检 / 一键隐藏 / SELinux 隐藏 / 隐藏路径 / 动态管理器 / 持久化",
+            summary = "一键隐藏 / SELinux 隐藏 / 隐藏路径 / 动态管理器 / 持久化",
             startAction = {
                 Icon(
                     Icons.Rounded.Security,

@@ -91,8 +91,4 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data class ExecuteModuleAction(val moduleId: String, val fromShortcut: Boolean = false) : Route
 
-    @Parcelize
-    @Serializable
-    data object NyxDetect : Route
-
 }

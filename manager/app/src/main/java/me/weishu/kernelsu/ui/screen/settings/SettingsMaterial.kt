@@ -160,7 +160,7 @@ fun SettingPagerMaterial(
                     SegmentedListItem(
                         onClick = { navigator.push(Route.NyxHide) },
                         headlineContent = { Text("隐藏与反检测") },
-                        supportingContent = { Text("体检 / 一键隐藏 / SELinux 隐藏 / 路径 / 动态管理器") },
+                        supportingContent = { Text("一键隐藏 / SELinux 隐藏 / 路径 / 动态管理器") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
