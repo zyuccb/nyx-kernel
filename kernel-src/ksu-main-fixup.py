@@ -174,6 +174,53 @@ if 'menu "KernelSU - SUSFS"' not in kconfig:
 else:
     print("SUSFS Kconfig menu already present")
 
+# 4. 4.14 compatibility shims required by the current SukiSU-Nova main tree.
+#
+# main assumes syscall_fn_t exists on arm64 (it is only typedef'd for x86_64
+# and riscv in hook/syscall_hook.h) and assumes a kernel that has
+# MODULE_IMPORT_NS (added in 5.0+) even when built in.  4.14 has neither.
+syshook_path = root / "drivers/kernelsu/hook/syscall_hook.h"
+if syshook_path.is_file():
+    syshook = syshook_path.read_text(encoding="utf-8")
+    if "#elif defined(__aarch64__)" not in syshook:
+        marker_riscv = "#elif defined(__riscv)\n"
+        if marker_riscv not in syshook:
+            fail("unexpected syscall_hook.h architecture branches")
+        syshook = syshook.replace(
+            marker_riscv,
+            "#elif defined(__aarch64__)\n"
+            "typedef long (*syscall_fn_t)(const struct pt_regs *);\n"
+            + marker_riscv,
+            1,
+        )
+        syshook_path.write_text(syshook, encoding="utf-8")
+        print("added 4.14 arm64 syscall_fn_t compatibility typedef")
+else:
+    fail("missing drivers/kernelsu/hook/syscall_hook.h")
+
+init_path = root / "drivers/kernelsu/core/init.c"
+if init_path.is_file():
+    init_source = init_path.read_text(encoding="utf-8")
+    if "#ifndef MODULE_IMPORT_NS" not in init_source:
+        marker_import = (
+            "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)\n"
+            "MODULE_IMPORT_NS(\""
+        )
+        if marker_import not in init_source:
+            fail("unexpected MODULE_IMPORT_NS block in core/init.c")
+        init_source = init_source.replace(
+            marker_import,
+            "#ifndef MODULE_IMPORT_NS\n"
+            "#define MODULE_IMPORT_NS(ns)\n"
+            "#endif\n\n"
+            + marker_import,
+            1,
+        )
+        init_path.write_text(init_source, encoding="utf-8")
+        print("added MODULE_IMPORT_NS fallback for pre-5.0 kernels")
+else:
+    fail("missing drivers/kernelsu/core/init.c")
+
 uapi_path = root / "drivers/kernelsu/include/uapi/supercall.h"
 if uapi_path.is_file():
     uapi_text = uapi_path.read_text(encoding="utf-8", errors="replace")
