@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.RemoveModerator
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -160,8 +161,17 @@ fun SettingPagerMaterial(
                     SegmentedListItem(
                         onClick = { navigator.push(Route.NyxHide) },
                         headlineContent = { Text("隐藏与反检测") },
-                        supportingContent = { Text("一键隐藏 / SELinux 隐藏 / 路径 / 动态管理器") },
+                        supportingContent = { Text("一键隐藏 / 隐藏 SELinux 修改") },
                         leadingContent = { Icon(Icons.Rounded.Security, null) },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        }
+                    )
+                    SegmentedListItem(
+                        onClick = { navigator.push(Route.NyxSusfs) },
+                        headlineContent = { Text("SUSFS 模块") },
+                        supportingContent = { Text("查看状态 / 安装更新 / 移除开机模块") },
+                        leadingContent = { Icon(Icons.Rounded.Extension, null) },
                         trailingContent = {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                         }

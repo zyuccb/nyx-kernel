@@ -1,63 +1,34 @@
 package me.weishu.kernelsu.ui.screen.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Autorenew
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import java.io.File
 import kotlin.concurrent.thread
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.util.execKsud
-import me.weishu.kernelsu.ui.util.getKsuDaemonPath
-import me.weishu.kernelsu.ui.util.getRootShell
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 internal val hideConfig = listOf(
-    "enable_cleanup_residue" to "1",
-    "hide_sus_mounts_for_all_procs" to "1",
-    "enable_avc_log_spoofing" to "1",
-    "enable_hide_bl" to "1",
+    "enable_cleanup_residue" to "true",
+    "hide_sus_mounts_for_all_procs" to "true",
+    "enable_avc_log_spoofing" to "true",
+    "enable_hide_bl" to "true",
 )
 
 internal val hiddenPaths = listOf(
@@ -71,63 +42,39 @@ internal val hiddenPaths = listOf(
 
 internal val hideFeatures = listOf("mount_hide", "selinux_hide")
 
-internal fun persistHiding(context: Context, enabled: Boolean) {
-    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-        .edit().putBoolean("persist_hiding", enabled).apply()
-    thread {
-        runCatching {
-            val shell = getRootShell()
-            if (enabled) {
-                val conf = hideConfig.joinToString("\n") { (k, v) -> "$k=$v" }
-                val boot = buildString {
-                    appendLine("#!/system/bin/sh")
-                    appendLine("# Nyx persistent hiding")
-                    hideConfig.forEach { (k, v) ->
-                        appendLine("$(getKsuDaemonPath()) susfs config set $k $v")
-                    }
-                    hideFeatures.forEach { feature ->
-                        appendLine("$(getKsuDaemonPath()) feature set $feature 1")
-                    }
-                    hiddenPaths.forEach { path ->
-                        appendLine("$(getKsuDaemonPath()) susfs add_sus_path $path")
-                    }
-                    appendLine("$(getKsuDaemonPath()) feature save")
-                }
-                shell.newJob().add(
-                    "mkdir -p /data/adb/ksu /data/adb/service.d",
-                    "cat > /data/adb/ksu/susfs.conf <<EOF\n$conf\nEOF",
-                    "cat > /data/adb/service.d/nyx-hide.sh <<EOF\n$boot\nEOF",
-                    "chmod 755 /data/adb/service.d/nyx-hide.sh",
-                    "chmod 644 /data/adb/ksu/susfs.conf",
-                    "$(getKsuDaemonPath()) susfs module install",
-                ).exec()
-            } else {
-                shell.newJob().add(
-                    "rm -f /data/adb/service.d/nyx-hide.sh",
-                    "rm -f /data/adb/ksu/susfs.conf",
-                ).exec()
-            }
-        }
-    }
+internal fun installSusfsAutoStart(): Boolean {
+    val installed = runCatching { execKsud("susfs module install") }.getOrDefault(false)
+    if (!installed) return false
+    return runCatching { execKsud("susfs config set auto_start_enabled true") }.getOrDefault(false)
 }
 
+internal fun removeSusfsAutoStart(): Boolean {
+    val removed = runCatching { execKsud("susfs module remove") }.getOrDefault(false)
+    if (!removed) return false
+    return runCatching { execKsud("susfs config set auto_start_enabled false") }.getOrDefault(false)
+}
 
 internal fun oneClickHide(context: Context) {
     thread {
         val configOk = hideConfig
             .map { (k, v) -> execKsud("susfs config set $k $v") }
             .all { it }
+        val pathsValue = hiddenPaths.joinToString(";")
+        val pathsOk = execKsud("susfs config set sus_paths '$pathsValue'")
+        val mountOk = runCatching { execKsud("susfs hide-sus-mnts-for-non-su-procs 1") }.getOrDefault(false)
+        val avcOk = runCatching { execKsud("susfs enable-avc-log-spoofing 1") }.getOrDefault(false)
+        hiddenPaths.forEach { path -> execKsud("susfs add-sus-path $path") }
         val featuresOk = hideFeatures
             .map { feature -> execKsud("feature set $feature 1", true) }
             .all { it }
-        hiddenPaths.forEach { path -> execKsud("susfs add_sus_path $path") }
         execKsud("feature save", true)
-        runCatching { execKsud("susfs module install") }
+        val autoStartOk = installSusfsAutoStart()
         android.os.Handler(context.mainLooper).post {
-            val msg = if (configOk && featuresOk) {
-                "一键隐藏已应用（挂载、SELinux、BL、路径与残留）"
+            val complete = configOk && pathsOk && mountOk && avcOk && featuresOk && autoStartOk
+            val msg = if (complete) {
+                "一键隐藏已应用，SUSFS 开机自动生效"
             } else {
-                "一键隐藏部分完成：需要内核支持"
+                "一键隐藏部分完成：需要 SUSFS / 内核支持"
             }
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
@@ -151,165 +98,14 @@ internal fun setSelinuxHide(context: Context, enabled: Boolean) {
     }
 }
 
-internal fun addSusPath(context: Context, path: String) {
-    thread {
-        val ok = runCatching { execKsud("susfs add_sus_path " + path) }.getOrDefault(false)
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(
-                context,
-                if (ok) "已隐藏 " + path else "隐藏失败：需要内核支持",
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-}
-
-
-internal fun setLauncherVisible(context: Context, visible: Boolean) {
-    val cn = ComponentName(context.packageName, context.packageName + ".NyxLauncher")
-    runCatching {
-        context.packageManager.setComponentEnabledSetting(
-            cn,
-            if (visible) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP,
-        )
-    }
-    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-        .edit().putBoolean("launcher_hidden", !visible).apply()
-}
-
-
-internal fun auditModulePackage(context: Context, uri: Uri, onReport: (String) -> Unit) {
-    thread {
-        val sb = StringBuilder("Nyx 模块包体检\n")
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                java.util.zip.ZipInputStream(input).use { zip ->
-                    var entry = zip.nextEntry
-                    var files = 0
-                    var hasUpdateBinary = false
-                    var prop = ""
-                    val scripts = ArrayList<String>()
-                    while (entry != null) {
-                        val name = entry.name
-                        files++
-                        if (name.endsWith("update-binary")) hasUpdateBinary = true
-                        if (name == "module.prop") {
-                            prop = zip.readBytes().toString(Charsets.UTF_8)
-                        }
-                        if (name == "service.sh" || name == "post-fs-data.sh" || name.endsWith(".sh")) {
-                            scripts.add(name)
-                        }
-                        entry = zip.nextEntry
-                    }
-                    sb.appendLine("- 文件数：" + files)
-                    sb.appendLine("- 安装脚本：" + if (hasUpdateBinary) "有" else "无（不是标准模块包）")
-                    if (prop.isNotBlank()) {
-                        prop.lineSequence().forEach { line ->
-                            if (line.startsWith("name=") || line.startsWith("version=") || line.startsWith("id=")) {
-                                sb.appendLine("- " + line)
-                            }
-                        }
-                    } else {
-                        sb.appendLine("- module.prop：缺失")
-                    }
-                    sb.appendLine("- 开机脚本：" + if (scripts.isEmpty()) "无" else scripts.joinToString())
-                    sb.appendLine(if (hasUpdateBinary && scripts.isEmpty()) "结论：静态模块，风险低" else if (scripts.isNotEmpty()) "结论：含开机脚本，安装前建议看内容" else "结论：不是有效的模块包")
-                }
-            }
-        }.onFailure { sb.appendLine("- 解析失败：" + it.message) }
-        val report = sb.toString()
-        android.os.Handler(context.mainLooper).post { onReport(report) }
-    }
-}
-
-
-internal fun authorizeCurrentManager(context: Context) {
-    thread {
-        runCatching {
-            val pm = context.packageManager
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            val cert = info.signingInfo!!.apkContentsSigners[0].toByteArray()
-            val size = cert.size
-            val hash = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(cert).joinToString("") { b -> "%02x".format(b) }
-            execKsud("manager add " + context.packageName + " " + size + " " + hash)
-            android.os.Handler(context.mainLooper).post {
-                Toast.makeText(context, "已授权当前管理器：$size / ${hash.take(12)}…", Toast.LENGTH_LONG).show()
-            }
-        }.onFailure {
-            android.os.Handler(context.mainLooper).post {
-                Toast.makeText(context, "授权失败：需要内核支持动态管理器", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-}
-
-internal fun listManagers(context: Context, onReport: (String) -> Unit) {
-    thread {
-        val sb = StringBuilder("Nyx 动态管理器\n")
-        runCatching {
-            val shell = getRootShell()
-            val out = mutableListOf<String>()
-            shell.newJob().add(getKsuDaemonPath() + " manager list").to(out, null).exec()
-            sb.append(out.joinToString("\n"))
-        }
-        val report = sb.toString()
-        android.os.Handler(context.mainLooper).post { onReport(report) }
-    }
-}
-
-internal fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
-    thread {
-        execKsud("manager set-enabled " + if (enabled) "true" else "false")
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, if (enabled) "动态管理器已启用" else "动态管理器已关闭", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-
-internal fun selfCheck(context: Context, onReport: (String) -> Unit) {
-    val report = buildString {
-        appendLine("Nyx 自检")
-        appendLine("系统版本: " + Build.VERSION.RELEASE)
-        appendLine("内核版本: " + System.getProperty("os.version"))
-        appendLine("架构: " + System.getProperty("os.arch"))
-        appendLine("SELinux: " + runCatching { File("/sys/fs/selinux/enforce").readText().trim() }.getOrDefault("未知"))
-        appendLine("ksud: " + if (File("/data/adb/ksu/ksud").exists()) "存在" else "缺失")
-        appendLine("susfs 节点: " + if (File("/sys/kernel/susfs").exists()) "存在" else "缺失")
-        appendLine("管理器包名: " + context.packageName)
-    }
-    val out = report
-    android.os.Handler(context.mainLooper).post { onReport(out) }
-}
-
 @Composable
 fun NyxPresetCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     Card(modifier = modifier.padding(top = 12.dp).fillMaxWidth()) {
-        var report by remember { mutableStateOf<String?>(null) }
-        var hideExpanded by remember { mutableStateOf(false) }
-
-        report?.let { text ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = Modifier.padding(14.dp)
-                ) {
-                    androidx.compose.material3.Text(
-                        text = text,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                    )
-                    androidx.compose.material3.TextButton(onClick = { report = null }) {
-                        androidx.compose.material3.Text("关闭")
-                    }
-                }
-            }
-        }
         ArrowPreference(
             title = "隐藏与反检测",
-            summary = "一键隐藏 / SELinux 隐藏 / 隐藏路径 / 动态管理器 / 持久化",
+            summary = "一键隐藏 / 隐藏 SELinux 修改",
             startAction = {
                 Icon(
                     Icons.Rounded.Security,
@@ -319,6 +115,19 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
                 )
             },
             onClick = { navigator.push(Route.NyxHide) },
+        )
+        ArrowPreference(
+            title = "SUSFS 模块",
+            summary = "查看状态 / 安装更新 / 移除开机模块",
+            startAction = {
+                Icon(
+                    Icons.Rounded.Extension,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = { navigator.push(Route.NyxSusfs) },
         )
         ArrowPreference(
             title = "更新通道：Nyx",

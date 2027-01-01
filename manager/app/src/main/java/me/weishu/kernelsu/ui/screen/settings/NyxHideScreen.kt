@@ -1,55 +1,40 @@
 package me.weishu.kernelsu.ui.screen.settings
 
-import android.app.AppOpsManager
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.os.Process
-import android.provider.Settings
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import java.io.File
-import kotlin.concurrent.thread
+import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
-import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.MiuixKernelSUTheme
 import me.weishu.kernelsu.ui.theme.ThemeController
-import me.weishu.kernelsu.ui.util.execKsud
-import me.weishu.kernelsu.ui.util.getKsuDaemonPath
-import me.weishu.kernelsu.ui.util.getRootShell
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -95,207 +80,108 @@ fun NyxHideScreen() {
                 )
             },
         ) { innerPadding ->
-            Card(
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .padding(12.dp)
-                    .fillMaxSize()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                ) {
-        ArrowPreference(
-            title = "一键隐藏",
-            summary = "隐藏挂载、SELinux 修改、BL 状态、su/ksu 路径与残留",
-            startAction = {
-                Icon(
-                    Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { oneClickHide(context) },
-        )
-        var selinuxHide by remember {
-            mutableStateOf(
-                runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false)
-            )
-        }
-        SwitchPreference(
-            title = "隐藏 SELinux 修改",
-            summary = "保持 Enforcing，隐藏 SELinux 修改与 AVC 痕迹",
-            checked = selinuxHide,
-            startAction = {
-                Icon(
-                    Icons.Rounded.Security,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onCheckedChange = { on ->
-                selinuxHide = on
-                setSelinuxHide(context, on)
-            },
-        )
-        ArrowPreference(
-            title = "隐藏路径：模块目录",
-            summary = "对检测隐藏 /data/adb/modules",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/adb/modules") },
-        )
-        ArrowPreference(
-            title = "隐藏路径：KSU 目录",
-            summary = "对检测隐藏 /data/adb/ksu",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/adb/ksu") },
-        )
-        ArrowPreference(
-            title = "隐藏路径：临时目录",
-            summary = "对检测隐藏 /data/local/tmp",
-            startAction = {
-                Icon(Icons.Rounded.FolderOff, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { addSusPath(context, "/data/local/tmp") },
-        )
-        var launcherHidden by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("launcher_hidden", false)
-            )
-        }
-        SwitchPreference(
-            title = "隐藏桌面图标",
-            summary = "图标消失，从下拉控制中心的 Nyx 磁贴打开",
-            checked = launcherHidden,
-            startAction = {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
-        )
-        var dynMgr by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("dynamic_manager", false)
-            )
-        }
-        SwitchPreference(
-            title = "动态管理器",
-            summary = "不再把管理器签名写死在内核，开机后由 ksud 动态授权",
-            checked = dynMgr,
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { on ->
-                dynMgr = on
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .edit().putBoolean("dynamic_manager", on).apply()
-                setDynamicManagerEnabled(context, on)
-            },
-        )
-        ArrowPreference(
-            title = "授权当前管理器",
-            summary = "读取本机签名（大小 + SHA-256）写入内核授权表",
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { authorizeCurrentManager(context) },
-        )
-        ArrowPreference(
-            title = "查看已授权管理器",
-            summary = "列出动态管理器列表并复制",
-            startAction = {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { listManagers(context) { navigator.push(Route.NyxReport("Nyx 报告", it)) } },
-        )
-        var persist by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("persist_hiding", false)
-            )
-        }
-        SwitchPreference(
-            title = "持久隐藏（开机生效）",
-            summary = "写入 /data/adb/ksu/susfs.conf 与开机脚本，重启后仍然隐藏",
-            checked = persist,
-            startAction = {
-                Icon(
-                    Icons.Rounded.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onCheckedChange = { persist = it; persistHiding(context, it) },
-        )
-
-        val modulePicker = rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocument()
-        ) { uri -> if (uri != null) auditModulePackage(context, uri) { navigator.push(Route.NyxReport("Nyx 报告", it)) } }
-        ArrowPreference(
-            title = "模块包体检",
-            summary = "安装前检查 zip：脚本、文件数、module.prop",
-            startAction = {
-                Icon(Icons.Rounded.Inventory, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
-        )
-
-        ArrowPreference(
-            title = "运行自检",
-            summary = "检查内核、SELinux、ksud 与 susfs 节点，结果复制到剪贴板",
-            startAction = {
-                Icon(
-                    Icons.Rounded.HealthAndSafety,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { selfCheck(context) { navigator.push(Route.NyxReport("Nyx 报告", it)) } },
-        )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun NyxReportScreen(title: String, content: String) {
-    val navigator = LocalNavigator.current
-    NyxMiuixScope {
-        Scaffold(
-            topBar = {
-                SmallTopAppBar(
-                    title = title,
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .padding(innerPadding)
-                    .padding(16.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Text(content)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(colorScheme.primaryContainer, colorScheme.secondaryContainer)
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = colorScheme.onPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                text = "Nyx 隐藏",
+                                fontSize = 22.sp,
+                                color = colorScheme.onPrimaryContainer,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "挂载 · SELinux · BL · 路径 · 残留",
+                                fontSize = 13.sp,
+                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "隐藏控制",
+                    fontSize = 13.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                )
+                var selinuxHide by remember {
+                    mutableStateOf(
+                        runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false)
+                    )
+                }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        ArrowPreference(
+                            title = "一键隐藏",
+                            summary = "隐藏挂载、SELinux、BL、路径与残留，SUSFS 开机自动应用",
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            onClick = { oneClickHide(context) },
+                        )
+                        SwitchPreference(
+                            title = "隐藏 SELinux 修改",
+                            summary = "保持 Enforcing，隐藏 SELinux 修改与 AVC 痕迹",
+                            checked = selinuxHide,
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Security,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            onCheckedChange = { on ->
+                                selinuxHide = on
+                                setSelinuxHide(context, on)
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "一键隐藏会写入 SUSFS 配置，并安装开机自动生效的 SUSFS 模块；部分内核项需要重启后生效。",
+                    fontSize = 12.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
         }
     }
