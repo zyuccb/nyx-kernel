@@ -2,8 +2,9 @@
 # NYX kernel build script for chopin (Redmi Note 10 Pro)
 #
 # Base:   ChopinKernels/android_kernel_chopin_android_T @ 0647a49c9 (Linux 4.14.186)
-# Kernel: SukiSU-Nova builtin-new @ 5a3ec414 + SUSFS inline hooks
-# Manager identity: NYX manager v1.0.5-nyx (com.nyx.manager)
+# Kernel: SukiSU-Nova main @ 4d2be92 (UAPI 7) + SUSFS kernel hooks
+# Legacy builtin-new manual hook call sites are compiled out by the workflow overlay.
+# Manager identity: NYX manager v1.0.7 (com.nyx.manager)
 #
 # Usage (cwd MUST be the root of the clean Chopin source tree):
 #
@@ -22,16 +23,16 @@ if [ ! -f "$ROOT/Makefile" ] || [ ! -d "$ROOT/arch/arm64" ]; then
     echo "ERROR: run this script from the root of the Chopin kernel source tree" >&2
     exit 1
 fi
-if [ ! -f "$ROOT/drivers/kernelsu/ksu.c" ]; then
-    echo "ERROR: drivers/kernelsu/ksu.c missing; apply kernel-src/nyx-kernel-changes.patch first" >&2
+if [ ! -f "$ROOT/drivers/kernelsu/Kbuild" ] || [ ! -f "$ROOT/drivers/kernelsu/core/init.c" ]; then
+    echo "ERROR: drivers/kernelsu/Kbuild or core/init.c missing; apply the NYX patch and KSU main overlay first" >&2
     exit 1
 fi
 if [ ! -f "$ROOT/fs/susfs.c" ]; then
     echo "ERROR: fs/susfs.c missing; apply kernel-src/nyx-kernel-changes.patch first" >&2
     exit 1
 fi
-if ! grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' "$ROOT/drivers/kernelsu/Makefile"; then
-    echo "ERROR: drivers/kernelsu/Makefile has no NYX identity; apply the NYX combined patch" >&2
+if ! grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' "$ROOT/drivers/kernelsu/Kbuild"; then
+    echo "ERROR: drivers/kernelsu/Kbuild has no NYX identity; run the KSU main overlay" >&2
     exit 1
 fi
 
@@ -83,9 +84,9 @@ MAKE_ARGS=(
 #   certificate DER size  : 764 bytes = 0x2fc
 #   certificate SHA-256   : 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
 #   manager package name  : com.nyx.manager
-# KSU_VERSION is pinned to 41000: with network access Nova's Makefile derives
-# 30000 + GitHub-commit-count - 4001 = 30201, which is below NYX manager's
-# MINIMAL_SUPPORTED_KERNEL (32377); 41000 is Nova's own no-network fallback.
+# KSU_VERSION is pinned to 41000 for NYX manager v1.0.7 compatibility; the
+# KSU main overlay also pins this value and removes Nova's online version query.
+# The kernel-side UAPI version is 7 (needed by current Zygisk Next builds).
 KSU_PACKAGE_NAME="${KSU_PACKAGE_NAME:-com.nyx.manager}"
 KSU_EXPECTED_SIZE="${KSU_EXPECTED_SIZE:-0x2fc}"
 KSU_EXPECTED_HASH="${KSU_EXPECTED_HASH:-7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9}"
