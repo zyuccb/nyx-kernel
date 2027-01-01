@@ -220,7 +220,7 @@ fun NyxSusfsScreen() {
                 Text(
                     text = "运行状态",
                     fontSize = 13.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceSecondary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -238,7 +238,7 @@ fun NyxSusfsScreen() {
                 Text(
                     text = "模块管理",
                     fontSize = 13.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceSecondary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -306,7 +306,7 @@ fun NyxSusfsScreen() {
                         "先到「隐藏与反检测」点一次「一键隐藏」保存配置，再开启开机自动应用。"
                     },
                     fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -325,7 +325,7 @@ private fun StatusRow(label: String, value: String, valueColor: Color) {
         Text(
             text = label,
             fontSize = 14.sp,
-            color = colorScheme.onSurfaceVariant,
+            color = colorScheme.onSurfaceSecondary,
             modifier = Modifier.weight(1f),
         )
         Text(

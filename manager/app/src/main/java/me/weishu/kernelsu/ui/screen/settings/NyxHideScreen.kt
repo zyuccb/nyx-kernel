@@ -133,7 +133,7 @@ fun NyxHideScreen() {
                 Text(
                     text = "隐藏控制",
                     fontSize = 13.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceSecondary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
                 var selinuxHide by remember {
@@ -179,7 +179,7 @@ fun NyxHideScreen() {
                 Text(
                     text = "一键隐藏会写入 SUSFS 配置，并安装开机自动生效的 SUSFS 模块；部分内核项需要重启后生效。",
                     fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
