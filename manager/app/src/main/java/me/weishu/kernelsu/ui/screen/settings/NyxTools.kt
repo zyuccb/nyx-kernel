@@ -1,6 +1,5 @@
 package me.weishu.kernelsu.ui.screen.settings
 
-import android.app.AppOpsManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -9,8 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Process
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,7 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.concurrent.thread
-import me.weishu.kernelsu.ui.NyxAutoHideService
+import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.util.execKsud
@@ -56,28 +53,23 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
-internal val bankPreset = listOf(
-    "uname_value" to "4.14.186-build_QY-12.18",
-    "enable_cleanup_residue" to "1",
-    "hide_sus_mounts_for_all_procs" to "1",
-    "enable_avc_log_spoofing" to "1",
-)
-
-internal val gamePreset = listOf(
-    "enable_cleanup_residue" to "1",
-    "hide_sus_mounts_for_all_procs" to "1",
-)
-
-internal val dailyPreset = listOf(
-    "enable_cleanup_residue" to "1",
-)
-
-
 internal val hideConfig = listOf(
     "enable_cleanup_residue" to "1",
     "hide_sus_mounts_for_all_procs" to "1",
     "enable_avc_log_spoofing" to "1",
+    "enable_hide_bl" to "1",
 )
+
+internal val hiddenPaths = listOf(
+    "/data/adb",
+    "/data/adb/modules",
+    "/data/adb/ksu",
+    "/data/adb/service.d",
+    "/data/adb/post-fs-data.d",
+    "/data/local/tmp",
+)
+
+internal val hideFeatures = listOf("mount_hide", "selinux_hide")
 
 internal fun persistHiding(context: Context, enabled: Boolean) {
     context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
@@ -93,6 +85,13 @@ internal fun persistHiding(context: Context, enabled: Boolean) {
                     hideConfig.forEach { (k, v) ->
                         appendLine("$(getKsuDaemonPath()) susfs config set $k $v")
                     }
+                    hideFeatures.forEach { feature ->
+                        appendLine("$(getKsuDaemonPath()) feature set $feature 1")
+                    }
+                    hiddenPaths.forEach { path ->
+                        appendLine("$(getKsuDaemonPath()) susfs add_sus_path $path")
+                    }
+                    appendLine("$(getKsuDaemonPath()) feature save")
                 }
                 shell.newJob().add(
                     "mkdir -p /data/adb/ksu /data/adb/service.d",
@@ -129,7 +128,7 @@ internal fun auditTrace(context: Context, onReport: (String) -> Unit) {
         val enforce = runCatching { File("/sys/fs/selinux/enforce").readText().trim() }.getOrDefault("?")
         sb.appendLine("- SELinux：" + enforce)
         sb.appendLine("- 暴露评分：" + score.coerceAtLeast(0) + "/100")
-        sb.appendLine(if (score >= 85) "结论：很干净" else if (score >= 60) "结论：有痕迹，建议一键隐身" else "结论：高风险，先开一键隐身")
+        sb.appendLine(if (score >= 85) "结论：很干净" else if (score >= 60) "结论：有痕迹，建议一键隐藏" else "结论：高风险，先开一键隐藏")
         val report = sb.toString()
         android.os.Handler(context.mainLooper).post { onReport(report) }
     }
@@ -137,71 +136,39 @@ internal fun auditTrace(context: Context, onReport: (String) -> Unit) {
 
 internal fun oneClickHide(context: Context) {
     thread {
-        val keys = listOf(
-            "enable_cleanup_residue" to "1",
-            "hide_sus_mounts_for_all_procs" to "1",
-            "enable_avc_log_spoofing" to "1",
-            "enable_hide_bl" to "1",
-        )
-        runCatching { keys.forEach { (k, v) -> execKsud("susfs config set " + k + " " + v) } }
+        val configOk = hideConfig
+            .map { (k, v) -> execKsud("susfs config set $k $v") }
+            .all { it }
+        val featuresOk = hideFeatures
+            .map { feature -> execKsud("feature set $feature 1", true) }
+            .all { it }
+        hiddenPaths.forEach { path -> execKsud("susfs add_sus_path $path") }
+        execKsud("feature save", true)
         runCatching { execKsud("susfs module install") }
         android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, "一键隐身已应用（需内核支持）", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-
-internal val randomUname = listOf(
-    "4.14.186-build_QY-12.18",
-    "4.14.186-perf-g1a2b3c4",
-    "4.14.186-android13-release",
-)
-
-internal fun randomUnameRotation(context: Context, enabled: Boolean) {
-    context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-        .edit().putBoolean("random_uname", enabled).apply()
-    thread {
-        runCatching {
-            val shell = getRootShell()
-            if (enabled) {
-                val d = "\u0024"
-                val script = "#!/system/bin/sh\n" +
-                    "n=" + d + "(( " + d + d + " % 3 ))\n" +
-                    "case " + d + "n in\n" +
-                    "0) V=\"" + randomUname[0] + "\" ;;\n" +
-                    "1) V=\"" + randomUname[1] + "\" ;;\n" +
-                    "*) V=\"" + randomUname[2] + "\" ;;\n" +
-                    "esac\n" +
-                    (getKsuDaemonPath() + " susfs config set uname_value " + d + "V\n")
-                shell.newJob().add(
-                    "mkdir -p /data/adb/service.d",
-                    "cat > /data/adb/service.d/nyx-random-uname.sh <<NYXEOF\n" + script + "NYXEOF",
-                    "chmod 755 /data/adb/service.d/nyx-random-uname.sh",
-                ).exec()
+            val msg = if (configOk && featuresOk) {
+                "一键隐藏已应用（挂载、SELinux、BL、路径与残留）"
             } else {
-                shell.newJob().add("rm -f /data/adb/service.d/nyx-random-uname.sh").exec()
+                "一键隐藏部分完成：需要内核支持"
             }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 }
 
-
-internal val fingerprintLibrary = listOf(
-    "Pixel 7" to "6.1.68-android14-release",
-    "Xiaomi 13" to "5.15.94-android13",
-    "Galaxy S23" to "5.15.78-android13",
-    "Redmi Note 10 Pro" to "4.14.186-build_QY-12.18",
-)
-
-internal fun applyFingerprint(context: Context, uname: String, label: String) {
+internal fun setSelinuxHide(context: Context, enabled: Boolean) {
     thread {
-        val ok = runCatching { execKsud("susfs config set uname_value " + uname) }.getOrDefault(false)
+        val status = runCatching { Natives.setSelinuxHideEnabled(enabled) }.getOrDefault(-1)
+        runCatching { execKsud("feature save", true) }
         android.os.Handler(context.mainLooper).post {
-            Toast.makeText(
-                context,
-                if (ok) label + " 指纹已套用" else label + " 套用失败：需要内核支持",
-                Toast.LENGTH_SHORT,
-            ).show()
+            val msg = if (status == 0) {
+                if (enabled) "隐藏 SELinux 修改已开启" else "隐藏 SELinux 修改已关闭"
+            } else if (status == -android.system.OsConstants.EAGAIN) {
+                "隐藏 SELinux 修改需重启生效"
+            } else {
+                "设置失败（$status）：需要内核支持 selinux_hide"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -280,41 +247,6 @@ internal fun auditModulePackage(context: Context, uri: Uri, onReport: (String) -
 }
 
 
-internal fun usageAccessGranted(context: Context): Boolean {
-    return runCatching {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            context.packageName,
-        )
-        mode == AppOpsManager.MODE_ALLOWED
-    }.getOrDefault(false)
-}
-
-internal fun toggleAutoHide(context: Context, enabled: Boolean) {
-    if (enabled && !usageAccessGranted(context)) {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        Toast.makeText(context, "先授予 Nyx 使用情况访问权限", Toast.LENGTH_LONG).show()
-        return
-    }
-    runCatching {
-        if (enabled) {
-            val i = Intent(context, NyxAutoHideService::class.java)
-            if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(i)
-            else context.startService(i)
-        } else {
-            context.stopService(Intent(context, NyxAutoHideService::class.java))
-        }
-    }
-}
-
-
 internal fun authorizeCurrentManager(context: Context) {
     thread {
         runCatching {
@@ -359,18 +291,6 @@ internal fun setDynamicManagerEnabled(context: Context, enabled: Boolean) {
     }
 }
 
-internal fun applyPreset(context: Context, preset: List<Pair<String, String>>, label: String) {
-    thread {
-        val ok = runCatching {
-            preset.map { (k, v) -> execKsud("susfs config set " + k + " " + v) }.all { it }
-        }.getOrDefault(false)
-        val msg = if (ok) label + " 已应用" else label + " 应用失败：需要已安装的 Nyx 内核"
-        android.os.Handler(context.mainLooper).post {
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-
 internal fun selfCheck(context: Context, onReport: (String) -> Unit) {
     val report = buildString {
         appendLine("Nyx 自检")
@@ -411,7 +331,7 @@ fun NyxPresetCard(modifier: Modifier = Modifier) {
         }
         ArrowPreference(
             title = "隐藏与反检测",
-            summary = "体检 / 一键隐身 / 指纹 / 隐藏路径 / 自隐藏 / 自动切换 / 动态管理器 / 持久化",
+            summary = "体检 / 一键隐藏 / SELinux 隐藏 / 隐藏路径 / 动态管理器 / 持久化",
             startAction = {
                 Icon(
                     Icons.Rounded.Security,

@@ -95,7 +95,4 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object NyxDetect : Route
 
-    @Parcelize
-    @Serializable
-    data object NyxPolicy : Route
 }

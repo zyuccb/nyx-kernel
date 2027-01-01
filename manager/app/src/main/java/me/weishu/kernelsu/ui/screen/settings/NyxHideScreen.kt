@@ -22,20 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.concurrent.thread
+import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.NyxAutoHideService
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
@@ -126,8 +120,8 @@ fun NyxHideScreen() {
             onClick = { auditTrace(context) { navigator.push(Route.NyxReport("Nyx 报告", it)) } },
         )
         ArrowPreference(
-            title = "一键隐身",
-            summary = "清理残留 + 隐藏挂载 + AVC 伪装 + BL 隐藏，并装开机自启",
+            title = "一键隐藏",
+            summary = "隐藏挂载、SELinux 修改、BL 状态、su/ksu 路径与残留",
             startAction = {
                 Icon(
                     Icons.Rounded.Bolt,
@@ -138,49 +132,27 @@ fun NyxHideScreen() {
             },
             onClick = { oneClickHide(context) },
         )
-        var randUname by remember {
+        var selinuxHide by remember {
             mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("random_uname", false)
+                runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false)
             )
         }
         SwitchPreference(
-            title = "随机指纹轮换",
-            summary = "每次开机随机挑一个内核 uname 伪装，防长期指纹关联",
-            checked = randUname,
+            title = "隐藏 SELinux 修改",
+            summary = "保持 Enforcing，隐藏 SELinux 修改与 AVC 痕迹",
+            checked = selinuxHide,
             startAction = {
                 Icon(
-                    Icons.Rounded.Shuffle,
+                    Icons.Rounded.Security,
                     contentDescription = null,
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,
                 )
             },
-            onCheckedChange = { randUname = it; randomUnameRotation(context, it) },
-        )
-        ArrowPreference(
-            title = "指纹库：POCO F5",
-            summary = "伪装成 5.15.94-android13",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
+            onCheckedChange = { on ->
+                selinuxHide = on
+                setSelinuxHide(context, on)
             },
-            onClick = { applyFingerprint(context, "5.15.94-android13", "POCO F5") },
-        )
-        ArrowPreference(
-            title = "指纹库：Galaxy S23",
-            summary = "伪装成 5.15.78-android13",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { applyFingerprint(context, "5.15.78-android13", "Galaxy S23") },
-        )
-        ArrowPreference(
-            title = "指纹库：Pixel 7",
-            summary = "伪装成 6.1.68-android14-release",
-            startAction = {
-                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onClick = { applyFingerprint(context, "6.1.68-android14-release", "Pixel 7") },
         )
         ArrowPreference(
             title = "隐藏路径：模块目录",
@@ -220,26 +192,6 @@ fun NyxHideScreen() {
                 Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
             },
             onCheckedChange = { launcherHidden = it; setLauncherVisible(context, !it) },
-        )
-        var autoHide by remember {
-            mutableStateOf(
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .getBoolean("auto_hide", false)
-            )
-        }
-        SwitchPreference(
-            title = "按应用自动切换",
-            summary = "打开银行/支付类应用时自动切严格隐藏，退出恢复",
-            checked = autoHide,
-            startAction = {
-                Icon(Icons.Rounded.Autorenew, contentDescription = null, modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-            },
-            onCheckedChange = { on ->
-                autoHide = on
-                context.getSharedPreferences("nyx", Context.MODE_PRIVATE)
-                    .edit().putBoolean("auto_hide", on).apply()
-                toggleAutoHide(context, on)
-            },
         )
         var dynMgr by remember {
             mutableStateOf(
@@ -310,45 +262,6 @@ fun NyxHideScreen() {
             onClick = { modulePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
         )
 
-        ArrowPreference(
-            title = "隐藏预设：银行",
-            summary = "改内核版本号、清残留、隐藏挂载与 AVC 日志",
-            startAction = {
-                Icon(
-                    Icons.Rounded.AccountBalance,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, bankPreset, "银行模式") },
-        )
-        ArrowPreference(
-            title = "隐藏预设：游戏",
-            summary = "只做必要隐藏，尽量不影响性能",
-            startAction = {
-                Icon(
-                    Icons.Rounded.SportsEsports,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, gamePreset, "游戏模式") },
-        )
-        ArrowPreference(
-            title = "隐藏预设：日常",
-            summary = "基础清理，最稳",
-            startAction = {
-                Icon(
-                    Icons.Rounded.WbSunny,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { applyPreset(context, dailyPreset, "日常模式") },
-        )
         ArrowPreference(
             title = "运行自检",
             summary = "检查内核、SELinux、ksud 与 susfs 节点，结果复制到剪贴板",
