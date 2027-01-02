@@ -565,6 +565,15 @@ if not susfs_compat_dst.parent.is_dir():
 shutil.copyfile(susfs_compat_src, susfs_compat_dst)
 print("installed SUSFS SELinux helper compatibility file")
 
+fw_src = Path(__file__).with_name("file_wrapper_4.14.c")
+fw_dst = root / "drivers/kernelsu/infra/file_wrapper.c"
+if not fw_src.is_file():
+    fail("missing file_wrapper_4.14.c next to this script")
+if not fw_dst.is_file():
+    fail("missing drivers/kernelsu/infra/file_wrapper.c")
+shutil.copyfile(fw_src, fw_dst)
+print("installed 4.14 file_operations wrapper compatibility layer")
+
 uapi_path = root / "drivers/kernelsu/include/uapi/supercall.h"
 if uapi_path.is_file():
     uapi_text = uapi_path.read_text(encoding="utf-8", errors="replace")
