@@ -26,11 +26,11 @@ root = Path(sys.argv[1]).resolve()
 commit = os.environ.get("KSU_SRC_COMMIT", "4d2be92086794b33afad813e7e032dab99a97623")
 version = os.environ.get("KSU_VERSION", "41000")
 version_full = os.environ.get("KSU_VERSION_FULL", f"v4.1.0-{commit[:8]}@main")
-package = os.environ.get("KSU_PACKAGE_NAME", "com.nyx.manager")
-expected_size = os.environ.get("KSU_EXPECTED_SIZE", "0x2fc")
+package = os.environ.get("KSU_PACKAGE_NAME", "com.sukisu.nova")
+expected_size = os.environ.get("KSU_EXPECTED_SIZE", "0x35c")
 expected_hash = os.environ.get(
     "KSU_EXPECTED_HASH",
-    "7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9",
+    "947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef",
 )
 legacy = "CONFIG_KSU_LEGACY_MANUAL_HOOKS"
 
