@@ -1,0 +1,126 @@
+diff --git a/drivers/kernelsu/feature/kernel_umount.c b/drivers/kernelsu/feature/kernel_umount.c
+index 7e337ab..8bba973 100644
+--- a/drivers/kernelsu/feature/kernel_umount.c
++++ b/drivers/kernelsu/feature/kernel_umount.c
+@@ -17,6 +17,7 @@
+ #include "policy/feature.h"
+ #include "runtime/ksud_boot.h"
+ #include "ksu.h"
++#include "util.h"
+ 
+ static bool ksu_kernel_umount_enabled = true;
+ 
+@@ -41,11 +42,31 @@ static const struct ksu_feature_handler kernel_umount_handler = {
+     .set_handler = kernel_umount_feature_set,
+ };
+ 
+-extern int path_umount(struct path *path, int flags);
+-
+ static void ksu_umount_mnt(const char *mnt, struct path *path, int flags)
+ {
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
++    extern int path_umount(struct path *path, int flags);
+     int err = path_umount(path, flags);
++#else
++    int err;
++#ifndef MODULE
++    extern int path_umount(struct path *path, int flags) __weak;
++    if (path_umount) {
++        err = path_umount(path, flags);
++        if (err) {
++            pr_info("umount %s failed: %d\n", mnt, err);
++        }
++        return;
++    }
++#endif
++    {
++        mm_segment_t old_fs = get_fs();
++        set_fs(KERNEL_DS);
++        err = (int)ksyscall(umount, (char __user *)mnt, flags);
++        set_fs(old_fs);
++        path_put(path);
++    }
++#endif
+     if (err) {
+         pr_info("umount %s failed: %d\n", mnt, err);
+     }
+diff --git a/drivers/kernelsu/include/util.h b/drivers/kernelsu/include/util.h
+index f49c286..4de4ec9 100644
+--- a/drivers/kernelsu/include/util.h
++++ b/drivers/kernelsu/include/util.h
+@@ -14,6 +14,7 @@
+ #include "arch.h"
+ #include "avc.h"
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
+ #if defined(__aarch64__)
+ #define KSU_SYS_PREFIX(name) __arm64_sys_##name
+ #elif defined(__x86_64__)
+@@ -52,6 +53,38 @@ static_assert(1 == 0, "Unsupported architecture!");
+ #define ksyscall_4(name, a, b, c, d) __ksyscall(name, a, b, c, d, 0, 0)
+ #define ksyscall_5(name, a, b, c, d, e) __ksyscall(name, a, b, c, d, e, 0)
+ #define ksyscall_6(name, a, b, c, d, e, f) __ksyscall(name, a, b, c, d, e, f)
++#else /* LINUX_VERSION_CODE < 4.19: 4.14 only has the sys_* entry points */
++#define KSU_SYS_PREFIX(name) sys_##name
++
++#define ksyscall_0(name) ({                                                                                            \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)();                                                                                      \
++})
++#define ksyscall_1(name, a) ({                                                                                         \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a);                                                                                     \
++})
++#define ksyscall_2(name, a, b) ({                                                                                      \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a, b);                                                                                  \
++})
++#define ksyscall_3(name, a, b, c) ({                                                                                   \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a, b, c);                                                                               \
++})
++#define ksyscall_4(name, a, b, c, d) ({                                                                                \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a, b, c, d);                                                                            \
++})
++#define ksyscall_5(name, a, b, c, d, e) ({                                                                             \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a, b, c, d, e);                                                                         \
++})
++#define ksyscall_6(name, a, b, c, d, e, f) ({                                                                          \
++    extern typeof(KSU_SYS_PREFIX(name)) KSU_SYS_PREFIX(name);                                                          \
++    (long)KSU_SYS_PREFIX(name)(a, b, c, d, e, f);                                                                      \
++})
++#endif /* LINUX_VERSION_CODE >= 4.19 */
+ 
+ #define __ksyscall_arg_n(_1, _2, _3, _4, _5, _6, _7, N, ...) N
+ #define __ksyscall_count_args(...) __ksyscall_arg_n(__VA_ARGS__, 6, 5, 4, 3, 2, 1, 0)
+diff --git a/drivers/kernelsu/policy/app_profile.c b/drivers/kernelsu/policy/app_profile.c
+index 9b830a1..fa6dd92 100644
+--- a/drivers/kernelsu/policy/app_profile.c
++++ b/drivers/kernelsu/policy/app_profile.c
+@@ -79,6 +79,16 @@ void seccomp_filter_release(struct task_struct *tsk);
+ static bool has_call_to_spin_lock = false;
+ #endif
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
++static void disable_seccomp(void)
++{
++    spin_lock_irq(&current->sighand->siglock);
++    current->seccomp.mode = 0;
++    smp_mb();
++    clear_thread_flag(TIF_SECCOMP);
++    spin_unlock_irq(&current->sighand->siglock);
++}
++#else
+ static void disable_seccomp(void)
+ {
+     struct task_struct *fake;
+@@ -125,6 +135,7 @@ static void disable_seccomp(void)
+     seccomp_filter_release(fake);
+     kfree(fake);
+ }
++#endif /* LINUX_VERSION_CODE < 4.19 */
+ 
+ int escape_with_root_profile(void)
+ {
