@@ -1,0 +1,26 @@
+name: Build Nyx Manager (Nova UI)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NYX_KEYSTORE_B64: ${{ secrets.NYX_KEYSTORE_B64 }}
+      NYX_KEY_ALIAS: ${{ secrets.NYX_KEY_ALIAS }}
+      NYX_STORE_PASS: ${{ secrets.NYX_STORE_PASS }}
+      NYX_KEY_PASS: ${{ secrets.NYX_KEY_PASS }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build Nyx manager
+        run: gzip -dc manager-ui/build.sh.gz | bash
