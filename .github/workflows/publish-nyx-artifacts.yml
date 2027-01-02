@@ -1,0 +1,38 @@
+name: Publish NYX build artifacts
+
+# Runs after "Build SukiSU-Nova Kernel (chopin)" finishes and republishes its
+# artifacts (build.log, Image.gz, config, ...) as assets of the fixed
+# prerelease tag "ci-artifacts" so they can be inspected without logging in
+# to GitHub. This workflow must live on the default branch for workflow_run.
+on:
+  workflow_run:
+    workflows: ["Build SukiSU-Nova Kernel (chopin)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts from the build run
+        uses: actions/download-artifact@v4
+        with:
+          name: sukisu-nova-kernel-image
+          path: artifacts
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish as ci-artifacts release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          gh release delete ci-artifacts -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create ci-artifacts artifacts/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NYX CI artifacts (latest build)" \
+            --notes "Artifacts from workflow run ${{ github.event.workflow_run.id }} (${{ github.event.workflow_run.conclusion }}), commit ${{ github.event.workflow_run.head_sha }}." \
+            --prerelease
+          gh release view ci-artifacts --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
