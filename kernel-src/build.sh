@@ -4,7 +4,7 @@
 # Base:   ChopinKernels/android_kernel_chopin_android_T @ 0647a49c9 (Linux 4.14.186)
 # Kernel: SukiSU-Nova main @ 4d2be92 (UAPI 7) + SUSFS kernel hooks
 # Legacy builtin-new manual hook call sites are compiled out by the workflow overlay.
-# Manager identity: official SukiSU-Nova (com.sukisu.nova)
+# Manager identity: Nyx (com.nyx.manager, NYX signing certificate)
 #
 # Usage (cwd MUST be the root of the clean Chopin source tree):
 #
@@ -31,8 +31,8 @@ if [ ! -f "$ROOT/fs/susfs.c" ]; then
     echo "ERROR: fs/susfs.c missing; apply kernel-src/nyx-kernel-changes.patch first" >&2
     exit 1
 fi
-if ! grep -q 'KSU_PACKAGE_NAME := com.sukisu.nova' "$ROOT/drivers/kernelsu/Kbuild"; then
-    echo "ERROR: drivers/kernelsu/Kbuild has no official SukiSU-Nova identity; run the KSU main overlay" >&2
+if ! grep -q 'KSU_PACKAGE_NAME' "$ROOT/drivers/kernelsu/Kbuild"; then
+    echo "ERROR: drivers/kernelsu/Kbuild has no manager identity; run the KSU main overlay" >&2
     exit 1
 fi
 
@@ -91,18 +91,19 @@ MAKE_ARGS=(
     STRIP=llvm-strip
 )
 
-# Official SukiSU-Nova manager APK signing certificate (DER) binding.
-# These match the defaults in KSU main's Kbuild; passing them here makes the
-# build explicit and guards against stale patch state.
-#   certificate DER size  : 860 bytes = 0x35c
-#   certificate SHA-256   : 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef
-#   manager package name  : com.sukisu.nova
+# Nyx manager APK signing certificate (DER) binding.
+# Passing these on the make command line pins the built kernel to the Nyx
+# manager identity even if the workflow metadata still carries the upstream
+# SukiSU-Nova values.
+#   certificate DER size  : 764 bytes = 0x2fc
+#   certificate SHA-256   : 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+#   manager package name  : com.nyx.manager
 # KSU_VERSION is pinned to 41000; the
 # KSU main overlay also pins this value and removes Nova's online version query.
 # The kernel-side UAPI version is 7 (needed by current Zygisk Next builds).
-KSU_PACKAGE_NAME="${KSU_PACKAGE_NAME:-com.sukisu.nova}"
-KSU_EXPECTED_SIZE="${KSU_EXPECTED_SIZE:-0x35c}"
-KSU_EXPECTED_HASH="${KSU_EXPECTED_HASH:-947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef}"
+KSU_PACKAGE_NAME="com.nyx.manager"
+KSU_EXPECTED_SIZE="0x2fc"
+KSU_EXPECTED_HASH="7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9"
 KSU_VERSION="${KSU_VERSION:-41000}"
 
 echo "[nyx] clang: $(clang --version | head -n 1)"
