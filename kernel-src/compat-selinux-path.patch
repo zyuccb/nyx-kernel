@@ -1,0 +1,13 @@
+--- a/drivers/kernelsu/Kbuild
++++ b/drivers/kernelsu/Kbuild
+@@ -17,8 +17,8 @@
+     --wildcards '*/kernel/selinux/rules.c' '*/kernel/selinux/sepolicy.c' && \
+   echo "7050f92d2d0e603076a095d12bfcf1edb5455d6a1bea6dbb33b6fb1edeb09178  $(KSU_LEGACY_TMP)/kernel/selinux/rules.c" | sha256sum -c - >/dev/null && \
+   echo "8c75d719dfcc2398a4b75d32c897ce3a140860319adb28fb77916dd468a0473d  $(KSU_LEGACY_TMP)/kernel/selinux/sepolicy.c" | sha256sum -c - >/dev/null && \
+-  { echo '#include "legacy_compat.h"'; cat $(KSU_LEGACY_TMP)/kernel/selinux/rules.c; } > $(src)/selinux/rules_4_14.c && \
+-  { echo '#include "legacy_compat.h"'; cat $(KSU_LEGACY_TMP)/kernel/selinux/sepolicy.c; } > $(src)/selinux/sepolicy_4_14.c && \
++  { echo '#include "legacy_compat.h"'; cat $(KSU_LEGACY_TMP)/kernel/selinux/rules.c; } > $(srctree)/$(src)/selinux/rules_4_14.c && \
++  { echo '#include "legacy_compat.h"'; cat $(KSU_LEGACY_TMP)/kernel/selinux/sepolicy.c; } > $(srctree)/$(src)/selinux/sepolicy_4_14.c && \
+   touch $(KSU_LEGACY_DONE))
+ endif
+ ifeq ($(wildcard $(KSU_LEGACY_DONE)),)
