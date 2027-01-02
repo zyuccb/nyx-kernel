@@ -1,0 +1,29 @@
+--- a/drivers/kernelsu/extension/cpu_spoof.c	2026-12-19 16:25:28.000000000 +0800
++++ b/drivers/kernelsu/extension/cpu_spoof.c	2027-01-02 16:34:17.918962846 +0800
+@@ -29,8 +29,10 @@
+ #include <asm/cpu.h>
+ #include <asm/cputype.h>
+ #include <asm/cpufeature.h>
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
+ #include <vdso/datapage.h>
+ #include <vdso/clocksource.h>
++#endif
+ 
+ #ifndef MIDR_PARTNUM_SHIFT
+ #define MIDR_PARTNUM_SHIFT 4
+@@ -127,6 +129,7 @@
+             ++missing;
+         }
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
+         {
+             unsigned int part = MIDR_PARTNUM(cmd->midr);
+             if (part != ARM_CPU_PART_NEOVERSE_N1 &&
+@@ -208,6 +211,7 @@
+                 }
+             }
+         }
++#endif
+     }
+ #endif
+ 
