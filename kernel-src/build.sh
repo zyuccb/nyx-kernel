@@ -36,6 +36,19 @@ if ! grep -q 'KSU_PACKAGE_NAME := com.sukisu.nova' "$ROOT/drivers/kernelsu/Kbuil
     exit 1
 fi
 
+# --- KSU main 4.14 compatibility patches --------------------------------------
+# Additional 4.14-only source fixes for the overlaid SukiSU-Nova main KSU
+# driver are kept as small patches under kernel-src/ (compat-*.patch).
+for compat_patch in "$ROOT"/kernel-src/compat-*.patch; do
+    [ -f "$compat_patch" ] || continue
+    if patch -p1 -N -R --dry-run -s -d "$ROOT" < "$compat_patch" >/dev/null 2>&1; then
+        echo "[nyx] compatibility patch already applied: $(basename "$compat_patch")"
+    else
+        patch -p1 -N -s -d "$ROOT" < "$compat_patch"
+        echo "[nyx] applied compatibility patch: $(basename "$compat_patch")"
+    fi
+done
+
 # --- toolchain ----------------------------------------------------------------
 if [ -z "${TOOLCHAIN:-}" ] && [ -x /opt/kf-toolchain/bin/clang ]; then
     TOOLCHAIN=/opt/kf-toolchain/bin
