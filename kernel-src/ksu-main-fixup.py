@@ -269,6 +269,22 @@ if "susfs_set_batch_sid();" not in rules_c:
 else:
     print("SUSFS SID refresh already present in rules.c")
 
+# 3a2. seccomp_cache.h accidentally shares kernel_compat.h's include guard.
+#     Because the 4.14 build force-includes kernel_compat.h, that would hide
+#     ksu_seccomp_allow_cache() from setuid_hook.c.  Give it its own guard.
+seccomp_h_path = root / "drivers/kernelsu/infra/seccomp_cache.h"
+if not seccomp_h_path.is_file():
+    fail("missing drivers/kernelsu/infra/seccomp_cache.h")
+seccomp_h = seccomp_h_path.read_text(encoding="utf-8")
+if "__KSU_H_KERNEL_COMPAT" in seccomp_h:
+    seccomp_h = seccomp_h.replace(
+        "__KSU_H_KERNEL_COMPAT", "__KSU_H_SECCOMP_CACHE"
+    )
+    seccomp_h_path.write_text(seccomp_h, encoding="utf-8")
+    print("fixed seccomp_cache.h include guard conflict")
+else:
+    print("seccomp_cache.h include guard already fixed")
+
 # 3b. Materialize 4.14 compatibility helpers in the KSU header and force
 #     include it for every KSU kernel object.  SukiSU-Nova main is written for
 #     kernels with the 5.x nofault/maccess helpers and LSM helpers; the NYX
