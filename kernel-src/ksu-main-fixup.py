@@ -15,6 +15,7 @@ version/manager identity explicitly.
 """
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -148,6 +149,15 @@ if (n_pkg, n_size, n_hash) != (2, 1, 1):
         "unexpected manager identity assignments in Kbuild: "
         f"package={n_pkg} size={n_size} hash={n_hash}"
     )
+
+# 2b. Link in the SUSFS <-> SELinux helper block that builtin-new carried.
+if "kernelsu-objs += selinux/susfs_compat.o" not in kbuild:
+    obj_anchor = "kernelsu-objs += selinux/selinux.o\n"
+    if obj_anchor not in kbuild:
+        fail("unexpected KSU Kbuild selinux objects")
+    kbuild = kbuild.replace(
+        obj_anchor, obj_anchor + "kernelsu-objs += selinux/susfs_compat.o\n", 1
+    )
 kbuild_path.write_text(kbuild, encoding="utf-8")
 print(
     f"KSU identity pinned: version={version} package={package} "
@@ -173,6 +183,91 @@ if 'menu "KernelSU - SUSFS"' not in kconfig:
     print("injected SUSFS Kconfig menu")
 else:
     print("SUSFS Kconfig menu already present")
+
+# 3a. Restore the SUSFS SELinux SID helpers (the VFS hooks and fs/susfs.c
+#     expect these symbols from the old builtin-new SELinux implementation).
+selinux_h_path = root / "drivers/kernelsu/selinux/selinux.h"
+if not selinux_h_path.is_file():
+    fail("missing drivers/kernelsu/selinux/selinux.h")
+selinux_h = selinux_h_path.read_text(encoding="utf-8")
+selinux_h_decls = r"""
+#ifdef CONFIG_KSU_SUSFS
+extern u32 susfs_ksu_sid;
+extern u32 susfs_init_sid;
+extern u32 susfs_zygote_sid;
+extern u32 susfs_zygote_next_sid;
+extern u32 susfs_priv_app_sid;
+
+bool susfs_is_sid_equal(const struct cred *cred, u32 sid2);
+u32 susfs_get_sid_from_name(const char *secctx_name);
+u32 susfs_get_current_sid(void);
+void susfs_set_batch_sid(void);
+bool susfs_is_current_zygote_domain(void);
+bool susfs_is_current_zygote_next_domain(void);
+bool susfs_is_current_ksu_domain(void);
+bool susfs_is_current_init_domain(void);
+#endif
+"""
+if "susfs_is_current_ksu_domain" not in selinux_h:
+    anchor_h = "extern u32 ksu_file_sid;\n"
+    if anchor_h not in selinux_h:
+        fail("unexpected selinux.h anchor")
+    selinux_h = selinux_h.replace(
+        anchor_h, selinux_h_decls + "\n" + anchor_h, 1
+    )
+    selinux_h_path.write_text(selinux_h, encoding="utf-8")
+    print("declared SUSFS SELinux helpers in selinux.h")
+else:
+    print("SUSFS SELinux declarations already present")
+
+selinux_c_path = root / "drivers/kernelsu/selinux/selinux.c"
+if not selinux_c_path.is_file():
+    fail("missing drivers/kernelsu/selinux/selinux.c")
+selinux_c = selinux_c_path.read_text(encoding="utf-8")
+cache_tail = (
+    '    } else {\n'
+    '        pr_info("Cached ksu_file SID: %u\\n", ksu_file_sid);\n'
+    '    }\n'
+    '}\n'
+)
+cache_repl = (
+    '    } else {\n'
+    '        pr_info("Cached ksu_file SID: %u\\n", ksu_file_sid);\n'
+    '    }\n'
+    '#ifdef CONFIG_KSU_SUSFS\n'
+    '    susfs_set_batch_sid();\n'
+    '#endif\n'
+    '}\n'
+)
+if "susfs_set_batch_sid();" not in selinux_c:
+    if cache_tail not in selinux_c:
+        fail("unexpected cache_sid tail in selinux.c")
+    selinux_c = selinux_c.replace(cache_tail, cache_repl, 1)
+    selinux_c_path.write_text(selinux_c, encoding="utf-8")
+    print("refreshed SUSFS SIDs in cache_sid()")
+else:
+    print("SUSFS SID refresh already present in selinux.c")
+
+rules_c_path = root / "drivers/kernelsu/selinux/rules.c"
+if not rules_c_path.is_file():
+    fail("missing drivers/kernelsu/selinux/rules.c")
+rules_c = rules_c_path.read_text(encoding="utf-8")
+if "susfs_set_batch_sid();" not in rules_c:
+    anchor_r = "    selinux_xfrm_notify_policyload();\n"
+    if anchor_r not in rules_c:
+        fail("unexpected reset_avc_cache anchor in rules.c")
+    rules_c = rules_c.replace(
+        anchor_r,
+        anchor_r
+        + "#ifdef CONFIG_KSU_SUSFS\n"
+        + "    susfs_set_batch_sid();\n"
+        + "#endif\n",
+        1,
+    )
+    rules_c_path.write_text(rules_c, encoding="utf-8")
+    print("refreshed SUSFS SIDs after SELinux policy reload")
+else:
+    print("SUSFS SID refresh already present in rules.c")
 
 # 3b. Materialize 4.14 compatibility helpers in the KSU header and force
 #     include it for every KSU kernel object.  SukiSU-Nova main is written for
@@ -423,6 +518,27 @@ if init_path.is_file():
         print("added MODULE_IMPORT_NS fallback for pre-5.0 kernels")
 else:
     fail("missing drivers/kernelsu/core/init.c")
+
+# 4.14 LSM hooks still use list_head, while SukiSU-Nova main assumes the
+# hlist_head layout used by 5.x+. Replace only this file with a 4.14-compatible
+# variant that patches entries already registered by SELinux.
+lsm_src = Path(__file__).with_name("lsm_hook_4.14.c")
+lsm_dst = root / "drivers/kernelsu/hook/lsm_hook.c"
+if not lsm_src.is_file():
+    fail("missing lsm_hook_4.14.c next to this script")
+if not lsm_dst.is_file():
+    fail("missing drivers/kernelsu/hook/lsm_hook.c")
+shutil.copyfile(lsm_src, lsm_dst)
+print("installed 4.14 list_head LSM hook compatibility layer")
+
+susfs_compat_src = Path(__file__).with_name("susfs_selinux_compat.c")
+susfs_compat_dst = root / "drivers/kernelsu/selinux/susfs_compat.c"
+if not susfs_compat_src.is_file():
+    fail("missing susfs_selinux_compat.c next to this script")
+if not susfs_compat_dst.parent.is_dir():
+    fail("missing drivers/kernelsu/selinux directory")
+shutil.copyfile(susfs_compat_src, susfs_compat_dst)
+print("installed SUSFS SELinux helper compatibility file")
 
 uapi_path = root / "drivers/kernelsu/include/uapi/supercall.h"
 if uapi_path.is_file():

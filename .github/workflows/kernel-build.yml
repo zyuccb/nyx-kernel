@@ -1,9 +1,9 @@
-name: Build NYX Kernel (chopin)
+name: Build SukiSU-Nova Kernel (chopin)
 
-# Cloud build for the NYX kernel base:
+# Cloud build for the SukiSU-Nova kernel base:
 #   clean Chopin 4.14.186 @0647a49c9 + NYX combined kernel patch, then overlays
 #   SukiSU-Nova main (UAPI 7, kprobes/tracepoint hooks) for the KSU driver while
-#   keeping the NYX manager identity, SUSFS kernel support and old manual-hook
+#   keeping the official SukiSU-Nova manager identity, SUSFS kernel support and old manual-hook
 #   call sites compiled out. Produces Image.gz, the resolved config, build.log
 #   and SHA256SUMS only. It never touches a device or partition.
 #
@@ -40,15 +40,15 @@ jobs:
       TOOLCHAIN: ${{ github.workspace }}/kf-toolchain/bin
       JOBS: "2"
       KSU_VERSION: "41000"
-      KSU_PACKAGE_NAME: com.nyx.manager
-      KSU_EXPECTED_SIZE: "0x2fc"
-      KSU_EXPECTED_HASH: 7655114327dbfcac06bdf4200d7a65d63a3e4f9c7964b6ffcc880ae3355f8fc9
+      KSU_PACKAGE_NAME: com.sukisu.nova
+      KSU_EXPECTED_SIZE: "0x35c"
+      KSU_EXPECTED_HASH: 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef
       KSU_VERSION_FULL: v4.1.0-4d2be92@main
       KSU_SRC_URL: https://codeload.github.com/SukiSU-Nova/SukiSU-Nova/tar.gz/4d2be92086794b33afad813e7e032dab99a97623
       KSU_SRC_SHA256: fa5a639646490830c1410fc94167ac3aafacd574ef7043b2202d84024b9b82d9
       KSU_SRC_COMMIT: 4d2be92086794b33afad813e7e032dab99a97623
     steps:
-      - name: Checkout NYX kernel branch
+      - name: Checkout kernel branch
         uses: actions/checkout@v4
         with:
           # For pull_request runs the workflow lives on the base branch but we
@@ -155,8 +155,8 @@ jobs:
           test -f drivers/kernelsu/include/uapi/supercall.h
           python3 "$GITHUB_WORKSPACE/kernel-src/ksu-main-fixup.py" "$SRC_DIR"
           test -f drivers/kernelsu/Kbuild
-          grep -q 'KSU_PACKAGE_NAME := com.nyx.manager' drivers/kernelsu/Kbuild || {
-            echo "ERROR: NYX manager identity missing in KSU main Kbuild"; exit 1;
+          grep -q 'KSU_PACKAGE_NAME := com.sukisu.nova' drivers/kernelsu/Kbuild || {
+            echo "ERROR: official SukiSU-Nova manager identity missing in KSU main Kbuild"; exit 1;
           }
           grep -qE '^KSU_VERSION +:= 41000' drivers/kernelsu/Kbuild || {
             echo "ERROR: KSU version pin missing in KSU main Kbuild"; exit 1;
@@ -241,7 +241,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nyx-kernel-image
+          name: sukisu-nova-kernel-image
           path: artifacts/
           if-no-files-found: warn
           retention-days: 30
