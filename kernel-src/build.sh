@@ -112,7 +112,7 @@ echo "[nyx] KSU_VERSION=$KSU_VERSION"
 
 make "${MAKE_ARGS[@]}" olddefconfig
 
-make "${MAKE_ARGS[@]}" -j"${JOBS:-$(nproc)}" CONFIG_NO_ERROR_ON_MISMATCH=y \
+make "${MAKE_ARGS[@]}" -k -j"${JOBS:-$(nproc)}" CONFIG_NO_ERROR_ON_MISMATCH=y \
     KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME" \
     KSU_EXPECTED_SIZE="$KSU_EXPECTED_SIZE" \
     KSU_EXPECTED_HASH="$KSU_EXPECTED_HASH" \
