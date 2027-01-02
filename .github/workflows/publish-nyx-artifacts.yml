@@ -6,8 +6,13 @@ name: Publish NYX build artifacts
 # to GitHub. This workflow must live on the default branch for workflow_run.
 on:
   workflow_run:
-    workflows: ["Build SukiSU-Nova Kernel (chopin)"]
+    workflows: ["Build SukiSU-Nova Kernel (chopin)", "Build NYX Kernel (chopin)"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build workflow run id to publish"
+        required: true
 
 permissions:
   actions: read
@@ -22,17 +27,19 @@ jobs:
         with:
           name: sukisu-nova-kernel-image
           path: artifacts
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ inputs.run_id || github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish as ci-artifacts release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
         run: |
           set -e
+          ls -l artifacts
           gh release delete ci-artifacts -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
           gh release create ci-artifacts artifacts/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "NYX CI artifacts (latest build)" \
-            --notes "Artifacts from workflow run ${{ github.event.workflow_run.id }} (${{ github.event.workflow_run.conclusion }}), commit ${{ github.event.workflow_run.head_sha }}." \
+            --notes "Artifacts from workflow run ${RUN_ID}." \
             --prerelease
           gh release view ci-artifacts --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
