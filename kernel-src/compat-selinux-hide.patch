@@ -1,0 +1,13 @@
+--- a/drivers/kernelsu/selinux/legacy_compat.h
++++ b/drivers/kernelsu/selinux/legacy_compat.h
+@@ -38,4 +38,10 @@
+ extern void susfs_set_batch_sid(void);
+ #endif
+ 
++static inline void ksu_add_shit_to_list(u32 cmd, const char *args[])
++{
++    (void)cmd;
++    (void)args;
++}
++
+ #endif
