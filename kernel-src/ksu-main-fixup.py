@@ -305,6 +305,15 @@ compat_block = r"""
 #include <linux/string.h>
 #include <linux/uaccess.h>
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+#ifndef __pte_to_phys
+#define __pte_to_phys(pte) __pfn_to_phys(pte_pfn(pte))
+#endif
+#ifndef __flush_icache_range
+#define __flush_icache_range(start, end) flush_icache_range(start, end)
+#endif
+#endif
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 18, 0)
 #define kvcalloc(n, size, flags) ({ kvmalloc_array((n), (size), (flags) | __GFP_ZERO); })
 #endif
